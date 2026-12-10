@@ -24,7 +24,7 @@ label{display:block;margin:12px 0 4px;color:var(--mut);font-size:13px}
 .mcard{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}.mrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .mcli{font-size:17px;font-weight:700;margin:4px 0}.msub{color:var(--mut);font-size:13px;margin:2px 0}
 .tag{display:inline-block;border-radius:10px;padding:1px 9px;font-size:11px;font-weight:700;background:#555;color:#fff}
-.s-ABERTO{background:#4A5560}.s-PROGRAMADA{background:#2C7C99}.s-EM_ANDAMENTO{background:#1D5C73}.s-CONCILIAR{background:#5A7F8E}.s-FECHADA,.s-OK{background:#2f7a52}.s-ROTA{background:#1D5C73}
+.s-ABERTO{background:#4A5560}.s-EM_ORCAMENTO{background:#8A6D2F}.s-PROGRAMADA{background:#2C7C99}.s-EM_ANDAMENTO{background:#1D5C73}.s-CONCILIAR{background:#5A7F8E}.s-FECHADA,.s-OK{background:#2f7a52}.s-ROTA{background:#1D5C73}
 #mdl{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9;align-items:flex-end;justify-content:center}#mdl.on{display:flex}
 #mbox{background:var(--panel);width:100%;max-width:520px;border-radius:12px 12px 0 0;padding:16px;max-height:90vh;overflow:auto}
 h3{margin:0 0 8px}
@@ -47,7 +47,7 @@ var S={tok:"",email:"",st:null,tab:"ent",env:{},fim:{},passo:"email",busy:false,
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function cls(s){return String(s||"").replace(/ /g,"_")}
-function sitTag(s){return '<span class="tag s-'+cls(s)+'">'+esc(s||"")+'</span>'}
+function sitTag(s){return '<span class="tag s-'+cls(s)+'">'+esc(String(s||"").replace("ORCAMENTO","ORÇAMENTO"))+'</span>'}
 function hojeBR(){var d=new Date(),p=function(n){return (n<10?"0":"")+n};return p(d.getDate())+"/"+p(d.getMonth()+1)+"/"+d.getFullYear()}
 function kmv(v){var s=String(v||"").replace(/[.\s]/g,"").replace(",",".");var n=parseFloat(s);return isFinite(n)?n:null}
 function numero(v){var s=String(v||"").replace(/[^\d,.-]/g,"");if(!s)return null;if(s.indexOf(",")>=0)s=s.replace(/\./g,"").replace(",",".");var n=parseFloat(s);return isFinite(n)?n:null}
@@ -148,12 +148,13 @@ function manut(c,v){
   var me=String(c.email||"").toLowerCase(),ab=(v.abertas||[]).filter(function(o){return o.por===me});
   h+='<button class="big" data-a="minhas">'+(S.minhas?"Voltar":"Minhas OS abertas ("+ab.length+")")+'</button>';
   if(S.minhas)return h+(ab.length?ab.map(function(o){return '<div class="mcard"><div class="mrow"><b>OS '+esc(o.os)+'</b>'+sitTag(o.sit)+'</div><div class="msub">'+esc(o.desc)+'</div></div>'}).join(""):'<div class="vazio">Nenhuma OS sua em aberto.</div>');
-  var l=v.os||[];if(!l.length)return h+'<div class="vazio">Nenhuma OS programada para você.</div>';
+  var l=(v.os||[]).filter(function(o){return o.sit!=="EM ORCAMENTO"||o.resp===me});if(!l.length)return h+'<div class="vazio">Nenhuma OS programada para você.</div>';
   return h+l.map(function(o){
     var fez=S.env["o"+o.k]==="s:"+o.sit,bt="";
     if(fez)bt='<div class="msg">Enviado. Atualiza em instantes.</div>';
     else if(o.sit==="PROGRAMADA")bt='<button class="p big" data-a="osIni" data-k="'+esc(o.k)+'">Iniciar manutenção</button>';
     else if(o.sit==="EM ANDAMENTO")bt='<button class="p big" data-a="osFim" data-k="'+esc(o.k)+'">Finalizar manutenção</button>';
+    else if(o.sit==="EM ORCAMENTO")bt='<div class="msg">Aguardando orçamento. Vá até a oficina quando puder; não precisa fazer nada no app.</div>';
     return '<div class="mcard"><div class="mrow"><b>OS '+esc(o.os)+'</b>'+sitTag(o.sit)+'</div><div class="msub">'+esc(o.desc)+'</div>'+(o.prest?'<div class="msub">Oficina: '+esc(o.prest)+'</div>':"")+(o.end?'<div class="msub">📍 '+esc(o.end)+'</div>'+navBtns({eq:o.end,end:o.end}):"")+bt+'</div>';
   }).join("");
 }
