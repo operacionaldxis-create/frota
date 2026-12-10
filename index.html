@@ -154,7 +154,7 @@ function manut(c,v){
     if(fez)bt='<div class="msg">Enviado. Atualiza em instantes.</div>';
     else if(o.sit==="PROGRAMADA")bt='<button class="p big" data-a="osIni" data-k="'+esc(o.k)+'">Iniciar manutenção</button>';
     else if(o.sit==="EM ANDAMENTO")bt='<button class="p big" data-a="osFim" data-k="'+esc(o.k)+'">Finalizar manutenção</button>';
-    return '<div class="mcard"><div class="mrow"><b>OS '+esc(o.os)+'</b>'+sitTag(o.sit)+'</div><div class="msub">'+esc(o.desc)+'</div>'+(o.prest?'<div class="msub">Oficina: '+esc(o.prest)+'</div>':"")+(o.end?'<div class="msub">📍 '+esc(o.end)+'</div>':"")+bt+'</div>';
+    return '<div class="mcard"><div class="mrow"><b>OS '+esc(o.os)+'</b>'+sitTag(o.sit)+'</div><div class="msub">'+esc(o.desc)+'</div>'+(o.prest?'<div class="msub">Oficina: '+esc(o.prest)+'</div>':"")+(o.end?'<div class="msub">📍 '+esc(o.end)+'</div>'+navBtns({eq:o.end,end:o.end}):"")+bt+'</div>';
   }).join("");
 }
 
