@@ -36,7 +36,7 @@ h3{margin:0 0 8px}
 <div id="mdl"><div id="mbox"></div></div>
 <script>
 var TOK0="",URL0="",API="https://script.google.com/macros/s/AKfycbwAfUnB3kis7uCJHNOU7KyVUByvXxd3_eW65nXkWHR3ztKbZ-gjHUw838hm6lsPtyWoYg/exec";
-var S={tok:"",email:"",st:null,tab:"ent",env:{},passo:"email",busy:false,aviso:""};
+var S={tok:"",email:"",st:null,tab:"ent",env:{},fim:{},passo:"email",busy:false,aviso:""};
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function cls(s){return String(s||"").replace(/ /g,"_")}
@@ -115,10 +115,9 @@ function desenha(){
   else if(!v)h+='<div class="vazio">Aguardando dados do veículo…</div>';
   else if(v.hoje!==hojeBR())h+='<div class="msg">Dados ainda não atualizados hoje. Aguarde a gestão atualizar o painel.</div>';
   else h+=S.tab==="ent"?entregas(c,v):manut(c,v);
-  h+='<p style="text-align:center;margin-top:20px"><small>Atualizado '+esc(S.st.em||"")+' · </small><button id="at">Atualizar</button> <button id="sa">Sair</button></p>'+(TOK0?'<p style="text-align:center"><small>✔ Login fixado neste endereço. Para ter o ícone na tela inicial: Agora toque em Compartilhar (iPhone) ou no menu ⋮ (Android) → Adicionar à Tela de Início, com ESTA página aberta, e apague o atalho antigo.</small></p>':!TOK0&&URL0?'<p style="text-align:center"><small>Para o atalho da tela inicial já abrir logado:</small><br><button id="fx">Fixar login neste atalho</button></p>':"");
   $("app").innerHTML=h;
   $("app").querySelectorAll(".mtabs button").forEach(function(b){b.onclick=function(){S.tab=b.dataset.t;desenha()}});
-  $("at").onclick=function(){carrega()};$("sa").onclick=sair;if($("fx"))$("fx").onclick=function(){try{window.top.location.href=URL0+"?t="+S.tok}catch(e){window.open(URL0+"?t="+S.tok,"_top")}};
+  if($("fx"))$("fx").onclick=function(){try{window.top.location.href=URL0+"?t="+S.tok}catch(e){window.open(URL0+"?t="+S.tok,"_top")}};
   $("app").querySelectorAll("[data-a]").forEach(function(b){b.onclick=function(){ACOES[b.dataset.a](b.dataset)}});
 }
 function endTxt(e){var s=String(e.end||"").replace(/\s*\n+\s*/g,", ").replace(/,?\s*BRASIL\s*$/i,"").trim();return s||String(e.cidade||"Endereço não informado")}
@@ -126,7 +125,7 @@ function navBtns(e){var q=encodeURIComponent(e.eq||endTxt(e));if(!(e.end||e.cida
 function viagemTxt(v){v=String(v||"").trim();return /^\d+$/.test(v)?v+"ª ENTREGA":(v||"ENTREGA")}
 function entregas(c,v){
   if(c.indisp)return "";
-  var tot=v.entregas||[],l=tot.filter(function(e){return String(e.status||"").toUpperCase()!=="ENTREGUE"}),okck=ckFeito(v),ban=ckBanner(c,v);if(!l.length)return ban+(tot.length?'<div class="msg ok">✔ Todas as entregas de hoje foram concluídas.</div>':'<div class="vazio">Nenhuma entrega ou coleta para hoje.</div>');
+  var tot=v.entregas||[],l=tot.filter(function(e){return String(e.status||"").toUpperCase()!=="ENTREGUE"&&!S.fim[e.l]}),okck=ckFeito(v),ban=ckBanner(c,v);if(!l.length)return ban+(tot.length?'<div class="msg ok">✔ Todas as entregas de hoje foram concluídas.</div>':'<div class="vazio">Nenhuma entrega ou coleta para hoje.</div>');
   return ban+l.map(function(e){
     var st=String(e.status||"").toUpperCase(),fez=S.env["e"+e.l]===("s:"+st);
     var tag=st==="ENTREGUE"?'<span class="tag s-OK">ENTREGUE</span>':st==="EM ROTA"?'<span class="tag s-ROTA">EM ROTA</span>':'<span class="tag s-ABERTO">'+esc(e.status||"NÃO INICIADA")+'</span>';
@@ -204,7 +203,7 @@ async function envia(a,chave){
     var r=await call("enviarAcao",S.tok,a);
     if(r&&r.sair){sair();return}
     if(!r.ok){er(r.msg||"Não enviou.");return}
-    if(chave==="ck")guarda("dx_ck",hojeBR()+"|"+S.st.colab.veiculo);else if(chave){var cur="";if(/^e\d+$/.test(chave)){var en=ent(chave.slice(1));cur=en?String(en.status||"").toUpperCase():""}else if(chave.charAt(0)==="o"){var os0=((S.st.vdoc||{}).os||[]).filter(function(o){return o.k===chave.slice(1)})[0];cur=os0?os0.sit:""}S.env[chave]="s:"+cur}S.aviso="Enviado! A gestão aplica em instantes.";fecha();
+    if(chave==="ck")guarda("dx_ck",hojeBR()+"|"+S.st.colab.veiculo);else if(chave){var cur="";if(/^e\d+$/.test(chave)){var en=ent(chave.slice(1));cur=en?String(en.status||"").toUpperCase():""}else if(chave.charAt(0)==="o"){var os0=((S.st.vdoc||{}).os||[]).filter(function(o){return o.k===chave.slice(1)})[0];cur=os0?os0.sit:""}S.env[chave]="s:"+cur}if(a.tipo==="ent_fim")S.fim[+a.l]=1;S.aviso=a.tipo==="ent_fim"?"":"Enviado! A gestão aplica em instantes.";fecha();desenha();
     setTimeout(function(){S.aviso="";desenha()},12000);[4000,8000,14000,22000,32000,45000,60000].forEach(function(t){setTimeout(carrega,t)});
   }catch(e){er("Sem conexão. Nada foi enviado — tente de novo.")}
 }
@@ -265,6 +264,6 @@ var ACOES={
 /* ---- início ---- */
 S.email=le("dx_email");S.tok=le("dx_tok")||TOK0;if(S.tok)guarda("dx_tok",S.tok);
 if(S.tok)carrega();else telaEmail();
-setInterval(function(){if(S.tok&&!document.hidden)carrega()},30000);
+setInterval(function(){if(S.tok&&!document.hidden)carrega()},30000);document.addEventListener("visibilitychange",function(){if(S.tok&&!document.hidden)carrega()});
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&S.tok)carrega()});
 </script></body></html>
