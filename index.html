@@ -111,7 +111,7 @@ function desenha(){
   if(perm.indexOf("MANUTENÇÃO")>=0)tabs.push(["man","Manutenção"]);
   if(!tabs.length){$("app").innerHTML='<div class="msg bad">Nenhuma tela liberada para você.</div><button id="sa">Sair</button>';$("sa").onclick=sair;return}
   if(!tabs.some(function(t){return t[0]===S.tab}))S.tab=tabs[0][0];
-  var h='<div class="mhead"><b>'+esc(c.nome)+'</b><span>'+esc(c.veiculo||"SEM VEÍCULO")+'</span></div>';
+  var h='<div class="mhead"><b>'+esc(c.nome)+'</b><span>'+esc(c.veiculo||"SEM VEÍCULO")+' <button data-a="troca" style="padding:4px 8px;font-size:12px;margin-left:6px">Trocar</button></span></div>'+(S.st.base&&c.veiculo&&S.st.base!==c.veiculo?'<div class="msg">Hoje você está em outro veículo (o seu é '+esc(S.st.base)+').</div>':"");
   if(!TOK0&&URL0)h+='<div class="msg bad"><b>Login ainda não fixado neste aparelho.</b> Toque no botão para fixar; depois, na tela que abrir, use Compartilhar → Adicionar à Tela de Início e apague o atalho antigo.</div><a class="p big" style="display:block;text-align:center;text-decoration:none;border-radius:6px;padding:14px;background:var(--acc);color:#1b1b1b;font-weight:700;margin:8px 0" target="_top" href="'+URL0+'?t='+S.tok+'">Fixar meu login</a>';
   if(S.off)h+='<div class="msg bad">Sem conexão — mostrando o último que carregou.</div>';
   if(S.aviso)h+='<div class="msg ok">'+esc(S.aviso)+'</div>';
@@ -173,7 +173,7 @@ var CKI=[
 ["As aletas do radiador estão limpas?","Aletas do radiador limpas","s"]];
 var CKF=[["Tire uma foto da frente do veículo.","Frente"],["Tire uma foto do lado esquerdo do veículo.","Lado esquerdo"],["Tire uma foto do lado direito do veículo.","Lado direito"],["Tire uma foto da traseira do veículo.","Traseira"]];
 var CK_OBS="Alguma observação que não esteja no questionário?";
-function ckFeito(v){return !!(v&&v.ck)||le("dx_ck")===hojeBR()+"|"+(S.st&&S.st.colab&&S.st.colab.veiculo)}
+function ckFeito(v){return !!(v&&v.ck)||le("dx_ck")===hojeBR()+"|"+(S.st&&S.st.colab&&S.st.colab.veiculo)+"|"+(S.st&&S.st.desde||"")}
 function ckBanner(c,v){
   if(!c.veiculo||c.indisp)return "";
   if(ckFeito(v))return '<div class="msg ok">✔ Checklist de hoje realizado.</div>';
@@ -209,12 +209,26 @@ async function envia(a,chave){
     var r=await call("enviarAcao",S.tok,a);
     if(r&&r.sair){sair();return}
     if(!r.ok){er(r.msg||"Não enviou.");return}
-    if(chave==="ck")guarda("dx_ck",hojeBR()+"|"+S.st.colab.veiculo);else if(chave){var cur="";if(/^e\d+$/.test(chave)){var en=ent(chave.slice(1));cur=en?String(en.status||"").toUpperCase():""}else if(chave.charAt(0)==="o"){var os0=((S.st.vdoc||{}).os||[]).filter(function(o){return o.k===chave.slice(1)})[0];cur=os0?os0.sit:""}S.env[chave]="s:"+cur}if(a.tipo==="ent_fim")S.fim[+a.l]=1;S.aviso=a.tipo==="ent_fim"?"":"Enviado! A gestão aplica em instantes.";fecha();desenha();
+    if(chave==="ck")guarda("dx_ck",hojeBR()+"|"+S.st.colab.veiculo+"|"+(S.st.desde||""));else if(chave){var cur="";if(/^e\d+$/.test(chave)){var en=ent(chave.slice(1));cur=en?String(en.status||"").toUpperCase():""}else if(chave.charAt(0)==="o"){var os0=((S.st.vdoc||{}).os||[]).filter(function(o){return o.k===chave.slice(1)})[0];cur=os0?os0.sit:""}S.env[chave]="s:"+cur}if(a.tipo==="ent_fim")S.fim[+a.l]=1;S.aviso=a.tipo==="ent_fim"?"":"Enviado! A gestão aplica em instantes.";fecha();desenha();
     setTimeout(function(){S.aviso="";desenha()},12000);[4000,8000,14000,22000,32000,45000,60000].forEach(function(t){setTimeout(carrega,t)});
   }catch(e){er("Sem conexão. Nada foi enviado — tente de novo.")}
 }
 function ent(l){return (S.st.vdoc.entregas||[]).filter(function(x){return x.l===+l})[0]}
 var ACOES={
+ troca:function(){
+  var st=S.st,at=st.colab.veiculo,op=(st.frota||[]).filter(function(x){return x!==at});
+  if(!op.length){S.aviso="Nenhum outro veículo disponível agora.";desenha();return}
+  modal('<h3>Trocar de veículo</h3><div class="msg">Veículo atual: <b>'+esc(at||"nenhum")+'</b><br>Ao trocar, você precisa fazer um novo checklist no veículo escolhido. Veículos em manutenção ou com entrega em rota não podem ser usados.</div><label for="tv">Novo veículo</label><select id="tv">'+op.map(function(x){return '<option>'+esc(x)+'</option>'}).join("")+'</select><div id="mer"></div><button class="p big" id="ok">Trocar</button><button class="big" id="cn">Cancelar</button>');
+  $("cn").onclick=fecha;
+  $("ok").onclick=async function(){
+   var b=$("ok");b.disabled=true;b.textContent="Trocando…";
+   try{var r=await call("trocarVeiculo",S.tok,$("tv").value);
+    if(r&&r.sair){sair();return}
+    if(!r.ok){er(r.msg||"Não foi possível trocar.");b.disabled=false;b.textContent="Trocar";return}
+    S.aviso="Veículo trocado. Faça o checklist para iniciar as entregas.";S.env={};S.fim={};fecha();carrega();
+   }catch(e){er("Sem conexão. Tente de novo.");b.disabled=false;b.textContent="Trocar"}
+  };
+ },
  minhas:function(){S.minhas=!S.minhas;desenha()},
  entOco:function(d){var e=ent(d.l);if(!e)return;
   modal('<h3>Registrar ocorrência</h3><div class="msg">'+esc(e.cliente)+'</div><label for="oc2">O que aconteceu?</label><textarea id="oc2" rows="4"></textarea><div id="mer"></div><button class="p big" id="ok">Enviar ocorrência</button><button class="big" id="cn">Cancelar</button>');
