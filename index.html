@@ -4,11 +4,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0F1215"><title>Estruturante Logística</title><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"><style>
 :root{--bg:#14181D;--panel:#1B1E22;--card:#2A2E33;--line:#3A4048;--tx:#E8EBEC;--mut:#A8ADB2;--acc:#6FB1C9;--pet:#0F1215;--ok:#7FD3A6;--bad:#EF6A5B;color-scheme:dark}
-*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;overflow-x:hidden}
 body{background:var(--bg);color:var(--tx);font:16px/1.4 "Schibsted Grotesk",Arial,Helvetica,sans-serif}
-#top{display:flex;align-items:center;gap:12px;background:var(--pet);padding:0 12px;height:78px;border-bottom:3px solid var(--acc)}
-#top img{height:36px}#top span{font-size:18px;letter-spacing:.06em;text-transform:uppercase;opacity:.85;border-left:1px solid rgba(255,255,255,.3);padding-left:18px}
-#top b{margin-left:auto;font-size:18px;background:var(--acc);color:#1b1b1b;border-radius:14px;padding:4px 15px;display:none}
+#top{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 12px;background:var(--pet);padding:10px 12px 8px;border-bottom:3px solid var(--acc)}
+#top img{height:36px;grid-column:1;grid-row:1;max-width:100%}#mn{grid-column:3;grid-row:1}
+#top span{grid-column:1;grid-row:2;font-size:14px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+#top b{grid-column:3;grid-row:2;justify-self:end;font-size:14px;background:var(--acc);color:#1b1b1b;border-radius:14px;padding:2px 12px;display:none}
 #app{max-width:520px;margin:0 auto;padding:12px}
 button,input,select,textarea{font:inherit;color:var(--tx)}
 button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 14px;cursor:pointer}
@@ -30,7 +31,7 @@ h3{margin:0 0 8px}
 .nv{flex:1;text-align:center;text-decoration:none;background:var(--card);border:1px solid var(--acc);color:var(--tx);border-radius:6px;padding:12px;font-weight:700}
 .seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{flex:1;min-width:90px;padding:12px 6px}.seg button.on{background:var(--acc);color:#1b1b1b;border-color:var(--acc);font-weight:700}
 .fbtn{display:flex;align-items:center;gap:10px}.fbtn button{flex:1}.fbtn img{height:44px;border-radius:4px;display:none}.fbtn.ok button{border-color:var(--ok);color:#c9f2dc}.fbtn.ok img{display:block}small{color:var(--mut)}
-#mn{background:none;border:0;font-size:39px;line-height:1;padding:6px 8px;color:#fff;margin-left:8px}
+#mn{background:none;border:0;font-size:30px;line-height:1;padding:6px 8px;color:#fff;margin-left:8px}
 #dr{position:fixed;inset:0;z-index:20;display:none}#dr.on{display:block}#dr .bg{position:absolute;inset:0;background:rgba(0,0,0,.55)}
 #dr .pn{position:absolute;top:0;right:0;bottom:0;width:260px;max-width:80%;background:var(--panel);border-left:3px solid var(--acc);padding:16px;display:flex;flex-direction:column;gap:10px}
 #dr .pn b{font-size:18px}#dr .pn small{display:block;margin-bottom:6px}
