@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mapa da rota · Estruturante Logística</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+html,body{margin:0;height:100%;background:#12171b;color:#E8EBEC;font:14px/1.4 system-ui,sans-serif}
+#top{padding:8px 12px;background:#23272B;border-bottom:2px solid #1D5C73}
+#top b{font-size:15px}#st{color:#9fb0b8;font-size:12px;margin-top:2px}
+#wrap{display:flex;height:calc(100% - 58px)}
+#map{flex:1 1 60%;min-width:0}
+#side{flex:0 0 360px;overflow:auto;padding:10px;background:#1a1f23}
+.n{display:inline-block;min-width:22px;text-align:center;border-radius:11px;background:#1D5C73;color:#fff;font-weight:700;margin-right:6px}
+.i{margin:0 0 10px;padding:8px;border:1px solid #2c343b;border-radius:6px}
+.i small{color:#9fb0b8;display:block}.bad{color:#ffb4a8}
+.pin{background:#1D5C73;color:#fff;font-weight:700;border:2px solid #fff;border-radius:50%;text-align:center;line-height:26px;width:26px;height:26px}
+.pin.s{background:#E8EBEC;color:#23272B}
+@media(max-width:800px){#wrap{flex-direction:column}#side{flex:0 0 40%}}
+</style></head><body>
+<div id="top"><b>Mapa da rota</b><div id="st">Carregando…</div></div>
+<div id="wrap"><div id="map"></div><div id="side"></div></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function st(t){$("st").textContent=t}
+function dec(){try{var h=location.hash.replace(/^#d=/,"").replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(decodeURIComponent(escape(atob(h))))}catch(e){return null}}
+var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+async function geo(q){
+  var r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q="+encodeURIComponent(q),{headers:{"Accept-Language":"pt-BR"}});
+  var j=await r.json();return j&&j[0]?{la:+j[0].lat,ln:+j[0].lon}:null;
+}
+async function acha(p){
+  var tent=[p.q,[p.cep,p.cid,p.uf].filter(Boolean).join(", "),[p.cid,p.uf,"Brasil"].filter(Boolean).join(", ")].filter(Boolean),prec=["endereço","CEP/cidade","só a cidade"];
+  for(var i=0;i<tent.length;i++){try{var g=await geo(tent[i]);if(g)return {la:g.la,ln:g.ln,prec:prec[i]}}catch(e){}await sleep(1100)}
+  if(p.la!=null&&p.ln!=null)return {la:p.la,ln:p.ln,prec:"posição estimada pela IA"};
+  return null;
+}
+(async function(){
+  var d=dec();if(!d){st("Link sem dados da rota. Abra a partir do painel (Roteirização › Estudar rota).");return}
+  var map=L.map("map").setView([-23.5,-46.5],10);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+  var pts=[],sede=await acha({q:d.s,cid:"Guarulhos",uf:"SP",la:-23.442,ln:-46.411});
+  if(!sede){sede={la:-23.442,ln:-46.411,prec:"aproximada"}}
+  var all=[{n:"S",c:"Sede",la:sede.la,ln:sede.ln,prec:"sede"}];
+  for(var i=0;i<d.p.length;i++){
+    st("Localizando endereços… "+(i+1)+" de "+d.p.length);
+    var p=d.p[i],g=await acha(p);
+    all.push({n:i+1,c:p.c,cid:p.cid,kg:p.kg,la:g?g.la:null,ln:g?g.ln:null,prec:g?g.prec:"não localizado",q:p.q,oc:p.oc});
+    if(g){L.marker([g.la,g.ln],{icon:L.divIcon({className:"",html:'<div class="pin">'+(i+1)+'</div>',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map).bindPopup("<b>"+(i+1)+" · "+esc(p.c)+"</b><br>"+esc(p.q)+"<br><small>"+esc(g.prec)+"</small>")}
+    await sleep(1100);
+  }
+  L.marker([sede.la,sede.ln],{icon:L.divIcon({className:"",html:'<div class="pin s">S</div>',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map).bindPopup("Sede");
+  var ok=all.filter(function(x){return x.la!=null});
+  var side=$("side"),h="",tot="";
+  if(ok.length>1){
+    st("Calculando o percurso pelas ruas…");
+    try{
+      var co=ok.concat([ok[0]]).map(function(x){return x.ln+","+x.la}).join(";");
+      var r=await fetch("https://router.project-osrm.org/route/v1/driving/"+co+"?overview=full&geometries=geojson&steps=false");
+      var j=await r.json();
+      if(j.routes&&j.routes[0]){
+        var rt=j.routes[0];L.geoJSON(rt.geometry,{style:{color:"#1D5C73",weight:5,opacity:.85}}).addTo(map);
+        tot="Percurso pelas ruas: <b>"+Math.round(rt.distance/1000)+" km</b> · <b>"+Math.floor(rt.duration/3600)+"h"+("0"+Math.round(rt.duration%3600/60)).slice(-2)+"</b> de condução, sem paradas e sem trânsito (mais ≈ 20 min de descarga por parada).";
+        h+='<div class="i">'+tot+'</div>';
+        rt.legs.forEach(function(l,k){var a=ok[k+1]||{c:"Sede"};ok[k+1]&&(ok[k+1].leg=Math.round(l.distance/1000)+" km · "+Math.round(l.duration/60)+" min")});
+      }
+    }catch(e){h+='<div class="i bad">Não consegui calcular o percurso (serviço de rotas indisponível). Os pontos estão no mapa.</div>'}
+  }
+  all.forEach(function(x){if(x.n==="S")return;h+='<div class="i"><span class="n">'+x.n+'</span><b>'+esc(x.c)+'</b><small>'+esc(x.cid||"")+(x.kg?" · "+x.kg+" kg":"")+'</small>'+(x.leg?'<small>trecho até aqui: '+esc(x.leg)+'</small>':"")+'<small'+(x.la==null?' class="bad"':"")+'>localização: '+esc(x.prec)+'</small>'+(x.oc?'<small class="bad">⚠ cliente com ocorrência anterior</small>':"")+'</div>'});
+  side.innerHTML=h;
+  if(ok.length){map.fitBounds(L.latLngBounds(ok.map(function(x){return [x.la,x.ln]})).pad(.15))}
+  st("Pronto. Endereços localizados pelo OpenStreetMap; confira os que estiverem como “só a cidade”.");
+})();
+</script></body></html>
