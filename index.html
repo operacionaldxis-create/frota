@@ -263,15 +263,15 @@ var ACOES={
    await envia({tipo:"checklist",km:km,r:r,geo:g},"ck");
    if($("ok"))$("ok").disabled=false}},
  entIni:function(d){var e=ent(d.l);if(!e)return;
-  modal('<h3>Iniciar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><label for="km">Km do veículo agora</label><input id="km" inputmode="numeric" autocomplete="off"><div id="mer"></div><button class="p big" id="ok">Confirmar saída</button><button class="big" id="cn">Cancelar</button>');
-  $("cn").onclick=fecha;$("ok").onclick=async function(){var km=kmv($("km").value);if(!km||km<=0)return er("Informe a km.");$("ok").disabled=true;var g=await geo();envia({tipo:"ent_ini",l:+d.l,pedido:e.pedido,km:km,geo:g},"e"+d.l).then(function(){$("ok")&&($("ok").disabled=false)})}},
+  modal('<h3>Iniciar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><div id="mer"></div><button class="p big" id="ok">Confirmar saída</button><button class="big" id="cn">Cancelar</button>');
+  $("cn").onclick=fecha;$("ok").onclick=async function(){$("ok").disabled=true;var g=await geo();envia({tipo:"ent_ini",l:+d.l,pedido:e.pedido,geo:g},"e"+d.l).then(function(){$("ok")&&($("ok").disabled=false)})}},
  entFim:function(d){var e=ent(d.l);if(!e)return;
-  modal('<h3>Finalizar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><label for="km">Km do veículo agora</label><input id="km" inputmode="numeric" autocomplete="off"><label>Foto do canhoto</label>'+fcampo("ft","Tirar foto do canhoto")+'<label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea><div id="mer"></div><button class="p big" id="ok">Confirmar entrega</button><button class="big" id="cn">Cancelar</button>');
+  modal('<h3>Finalizar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><label>Foto do canhoto</label>'+fcampo("ft","Tirar foto do canhoto")+'<label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea><div id="mer"></div><button class="p big" id="ok">Confirmar entrega</button><button class="big" id="cn">Cancelar</button>');
   fligar();$("cn").onclick=fecha;$("ok").onclick=async function(){
-   var km=kmv($("km").value);if(!km||km<=0)return er("Informe a km.");$("ok").disabled=true;
+   $("ok").disabled=true;
    var f=$("ft").files[0],url="";
    try{if(f){er("Enviando a foto…");var r=await call("enviarFoto",S.tok,await foto(f),"canhoto_"+e.pedido);if(!r.ok)throw new Error(r.msg||"falhou");url=r.url}}catch(x){er("Foto não enviou. Tente de novo.");$("ok").disabled=false;return}
-   var g=await geo();await envia({tipo:"ent_fim",l:+d.l,pedido:e.pedido,km:km,ocorr:$("oc").value.trim(),canhoto:url,geo:g},"e"+d.l);if($("ok"))$("ok").disabled=false}},
+   var g=await geo();await envia({tipo:"ent_fim",l:+d.l,pedido:e.pedido,ocorr:$("oc").value.trim(),canhoto:url,geo:g},"e"+d.l);if($("ok"))$("ok").disabled=false}},
  osNova:function(){
   modal('<h3>Abrir OS</h3><label for="t">Tipo</label><select id="t"><option>Corretiva</option><option>Melhoria</option></select><label for="d">Descreva o problema</label><textarea id="d" rows="3"></textarea><label>Foto (opcional)</label>'+fcampo("f","Tirar foto")+'<div id="mer"></div><button class="p big" id="ok">Enviar</button><button class="big" id="cn">Cancelar</button>');
   fligar();$("cn").onclick=fecha;$("ok").onclick=async function(){
