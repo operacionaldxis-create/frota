@@ -266,12 +266,14 @@ var ACOES={
   modal('<h3>Iniciar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><div id="mer"></div><button class="p big" id="ok">Confirmar saída</button><button class="big" id="cn">Cancelar</button>');
   $("cn").onclick=fecha;$("ok").onclick=async function(){$("ok").disabled=true;var g=await geo();envia({tipo:"ent_ini",l:+d.l,pedido:e.pedido,geo:g},"e"+d.l).then(function(){$("ok")&&($("ok").disabled=false)})}},
  entFim:function(d){var e=ent(d.l);if(!e)return;
-  modal('<h3>Finalizar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><label>Foto do canhoto</label>'+fcampo("ft","Tirar foto do canhoto")+'<label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea><div id="mer"></div><button class="p big" id="ok">Confirmar entrega</button><button class="big" id="cn">Cancelar</button>');
+  modal('<h3>Finalizar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><label>Foto do canhoto (obrigatória)</label>'+fcampo("ft","Tirar foto do canhoto")+'<label>Foto adicional 1 (opcional)</label>'+fcampo("fx1","Tirar foto adicional")+'<label>Foto adicional 2 (opcional)</label>'+fcampo("fx2","Tirar foto adicional")+'<label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea><div id="mer"></div><button class="p big" id="ok">Confirmar entrega</button><button class="big" id="cn">Cancelar</button>');
   fligar();$("cn").onclick=fecha;$("ok").onclick=async function(){
+   var f=$("ft").files[0],url="",extras=[];
+   if(!f)return er("A foto do canhoto é obrigatória.");
    $("ok").disabled=true;
-   var f=$("ft").files[0],url="";
-   try{if(f){er("Enviando a foto…");var r=await call("enviarFoto",S.tok,await foto(f),"canhoto_"+e.pedido);if(!r.ok)throw new Error(r.msg||"falhou");url=r.url}}catch(x){er("Foto não enviou. Tente de novo.");$("ok").disabled=false;return}
-   var g=await geo();await envia({tipo:"ent_fim",l:+d.l,pedido:e.pedido,ocorr:$("oc").value.trim(),canhoto:url,geo:g},"e"+d.l);if($("ok"))$("ok").disabled=false}},
+   try{er("Enviando as fotos…");var r=await call("enviarFoto",S.tok,await foto(f),"canhoto_"+e.pedido);if(!r.ok)throw new Error(r.msg||"falhou");url=r.url;
+     for(var q=1;q<=2;q++){var fx=$("fx"+q).files[0];if(fx){var r2=await call("enviarFoto",S.tok,await foto(fx),"extra"+q+"_"+e.pedido);if(!r2.ok)throw new Error(r2.msg||"falhou");extras.push(r2.url)}}}catch(x){er("Foto não enviou. Tente de novo.");$("ok").disabled=false;return}
+   var g=await geo();await envia({tipo:"ent_fim",l:+d.l,pedido:e.pedido,ocorr:$("oc").value.trim(),canhoto:url,extras:extras,geo:g},"e"+d.l);if($("ok"))$("ok").disabled=false}},
  osNova:function(){
   modal('<h3>Abrir OS</h3><label for="t">Tipo</label><select id="t"><option>Corretiva</option><option>Melhoria</option></select><label for="d">Descreva o problema</label><textarea id="d" rows="3"></textarea><label>Foto (opcional)</label>'+fcampo("f","Tirar foto")+'<div id="mer"></div><button class="p big" id="ok">Enviar</button><button class="big" id="cn">Cancelar</button>');
   fligar();$("cn").onclick=fecha;$("ok").onclick=async function(){
