@@ -116,7 +116,7 @@ function desenha(){
   if(!TOK0&&URL0)h+='<div class="msg bad"><b>Login ainda não fixado neste aparelho.</b> Toque no botão para fixar; depois, na tela que abrir, use Compartilhar → Adicionar à Tela de Início e apague o atalho antigo.</div><a class="p big" style="display:block;text-align:center;text-decoration:none;border-radius:6px;padding:14px;background:var(--acc);color:#1b1b1b;font-weight:700;margin:8px 0" target="_top" href="'+URL0+'?t='+S.tok+'">Fixar meu login</a>';
   if(S.off)h+='<div class="msg bad">Sem conexão — mostrando o último que carregou.</div>';
   if(S.aviso)h+='<div class="msg ok">'+esc(S.aviso)+'</div>';
-  if(c.indisp)h+='<div class="msg bad">Veículo em manutenção (OS '+esc(c.indisp)+'). Sem entregas hoje.</div>';
+  if(c.indisp)h+='<div class="msg bad">'+(String(c.indisp).indexOf("BLOQ:")===0?'Veículo indisponível (gestão: '+esc(String(c.indisp).slice(5))+')':'Veículo em manutenção (OS '+esc(c.indisp)+')')+'. Sem entregas hoje.</div>';
   h+='<div class="mtabs">'+tabs.map(function(t){return '<button data-t="'+t[0]+'" class="'+(S.tab===t[0]?"on":"")+'">'+t[1]+'</button>'}).join("")+'</div>';
   if(!c.veiculo)h+='<div class="msg">Você está sem veículo na programação. Fale com quem programa as entregas.</div>';
   else if(!v)h+='<div class="vazio">Aguardando dados do veículo…</div>';
