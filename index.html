@@ -53,6 +53,13 @@ function kmv(v){var s=String(v||"").replace(/[.\s]/g,"").replace(",",".");var n=
 function numero(v){var s=String(v||"").replace(/[^\d,.-]/g,"");if(!s)return null;if(s.indexOf(",")>=0)s=s.replace(/\./g,"").replace(",",".");var n=parseFloat(s);return isFinite(n)?n:null}
 function sv(){return {}}
 function call(fn){var a=[].slice.call(arguments,1);return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:fn,args:a}),redirect:"follow"}).then(function(r){return r.json()})}
+/* Km do rastreador, onde ele vale. No app oficial vem do servidor da frota; sem resposta em 6 s devolve 0 e o campo aparece. */
+var KM_API="https://frota.estruturante.workers.dev/api/publico/v1/km?veiculo=";
+function kmRastreador(c){
+  if(API.indexOf("http")!==0)return Promise.resolve(Number(c.kmAuto)||0);
+  var x=window.AbortController?new AbortController():null;
+  return Promise.race([fetch(KM_API+encodeURIComponent(c.veiculo||""),x?{signal:x.signal}:{}).then(function(r){return r.json()}).then(function(d){return Number(d.km)>0?Number(d.km):0}),
+    new Promise(function(ok){setTimeout(function(){ok(0);if(x)x.abort()},6000)})]).catch(function(){return 0})}
 function guarda(k,v){try{localStorage.setItem(k,v)}catch(e){}}function le(k){try{return localStorage.getItem(k)||""}catch(e){return ""}}
 function tira(k){try{localStorage.removeItem(k)}catch(e){}}
 
@@ -236,7 +243,7 @@ var ACOES={
   modal('<h3>Registrar ocorrência</h3><div class="msg">'+esc(e.cliente)+'</div><label for="oc2">O que aconteceu?</label><textarea id="oc2" rows="4"></textarea><div id="mer"></div><button class="p big" id="ok">Enviar ocorrência</button><button class="big" id="cn">Cancelar</button>');
   $("cn").onclick=fecha;$("ok").onclick=async function(){var t=$("oc2").value.trim();if(!t)return er("Descreva a ocorrência.");$("ok").disabled=true;await envia({tipo:"ent_oco",l:+d.l,pedido:e.pedido,texto:t},"");if($("ok"))$("ok").disabled=false}},
  ckAbre:function(){
-  var h='<h3>Checklist do veículo</h3><div class="msg">'+esc(S.st.colab.veiculo)+'</div><label for="ckm">Km atual do veículo</label><input id="ckm" inputmode="numeric" autocomplete="off">';
+  var h='<h3>Checklist do veículo</h3><div class="msg">'+esc(S.st.colab.veiculo)+'</div><div id="ckk"><div class="msg">Buscando o km do rastreador…</div></div>';
   CKI.forEach(function(it,i){
     h+='<label>'+esc(it[1])+'</label><div class="seg" id="ck'+i+'">'+ckOpt(it[2]).map(function(o){return '<button type="button" data-i="'+i+'" data-v="'+o+'">'+(o==="NÃO APLICÁVEL"?"NÃO APLIC.":o)+'</button>'}).join("")+'</div>';
     if(it[2]==="v")h+='<div id="cd'+i+'" style="display:none"><textarea id="ct'+i+'" rows="2" placeholder="'+esc(it[3])+'"></textarea></div>';
@@ -246,11 +253,14 @@ var ACOES={
   h+='<div id="mer"></div><button class="p big" id="ok">Enviar checklist</button><button class="big" id="cn">Cancelar</button>';
   modal(h);
   CKV={};fligar();
+  var kmA=0,alvo=$("ckk");
+  kmRastreador(S.st.colab).then(function(k){kmA=k;alvo.innerHTML=k?'<div class="msg">Km pelo rastreador: <b>'+k.toLocaleString("pt-BR")+'</b>. Não precisa digitar.</div>':'<label for="ckm">Km atual do veículo</label><input id="ckm" inputmode="numeric" autocomplete="off">'});
   document.querySelectorAll("#mbox .seg button").forEach(function(b){b.onclick=function(){var i=b.dataset.i;CKV[i]=b.dataset.v;
     document.querySelectorAll("#ck"+i+" button").forEach(function(x){x.classList.toggle("on",x===b)});var d=$("cd"+i);if(d)d.style.display=b.dataset.v==="NÃO"?"block":"none"}});
   $("cn").onclick=fecha;
   $("ok").onclick=async function(){
-   var km=kmv($("ckm").value);if(!km||km<=0)return er("Informe a km atual.");
+   if(!kmA&&!$("ckm"))return er("Aguarde: buscando o km do rastreador.");
+   var km=kmA||kmv($("ckm").value);if(!km||km<=0)return er("Informe a km atual.");
    var r={};
    for(var i=0;i<CKI.length;i++){var it=CKI[i],val=CKV[i]||"";if(!val)return er("Responda: "+it[1]);r[it[0]]=val;
     if(it[2]==="v"&&val==="NÃO"){var tx=$("ct"+i).value.trim();if(!tx)return er("Descreva: "+it[1]);r[it[3]]=tx}}
