@@ -141,7 +141,7 @@ function viagemTxt(v){v=String(v||"").trim();return /^\d+$/.test(v)?v+"ª ENTREG
 function ehCol(e){return /^COLETA\b/i.test(String(e.pedido||"").trim())}
 function entregas(c,v){
   if(c.indisp)return "";
-  var tot=v.entregas||[],l=tot.filter(function(e){return String(e.status||"").toUpperCase()!=="ENTREGUE"&&!S.fim[e.l]}),okck=ckFeito(v),ban=ckBanner(c,v)+(okck?'<button class="big" data-a="colNova">+ Registrar coleta</button>':"");if(!l.length)return ban+(tot.length?'<div class="msg ok">✔ Todas as entregas de hoje foram concluídas.</div>':'<div class="vazio">Nenhuma entrega ou coleta para hoje.</div>');
+  var tot=v.entregas||[],l=tot.filter(function(e){return String(e.status||"").toUpperCase()!=="ENTREGUE"&&!S.fim[e.l]}),okck=ckFeito(v),ban=ckBanner(c,v)+(okck?'<button class="big" data-a="colNova" style="background:#F2C94C;border-color:#F2C94C;color:#000;font-weight:700">+ Registrar coleta</button>':"");if(!l.length)return ban+(tot.length?'<div class="msg ok">✔ Todas as entregas de hoje foram concluídas.</div>':'<div class="vazio">Nenhuma entrega ou coleta para hoje.</div>');
   return ban+l.map(function(e){
     var st=String(e.status||"").toUpperCase(),fez=S.env["e"+e.l]===("s:"+st),col=ehCol(e);
     var tag=st==="ENTREGUE"?'<span class="tag s-OK">ENTREGUE</span>':st==="EM ROTA"?'<span class="tag s-ROTA">EM ROTA</span>':'<span class="tag s-ABERTO">'+esc(e.status||"NÃO INICIADA")+'</span>';
