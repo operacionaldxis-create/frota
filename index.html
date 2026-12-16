@@ -143,13 +143,14 @@ function entregas(c,v){
   if(c.indisp)return "";
   var tot=v.entregas||[],l=tot.filter(function(e){return String(e.status||"").toUpperCase()!=="ENTREGUE"&&!S.fim[e.l]}),okck=ckFeito(v),ban=ckBanner(c,v)+(okck?'<button class="big" data-a="colNova" style="background:#F2C94C;border-color:#F2C94C;color:#000;font-weight:700">+ Registrar coleta</button>':"");if(!l.length)return ban+(tot.length?'<div class="msg ok">✔ Todas as entregas de hoje foram concluídas.</div>':'<div class="vazio">Nenhuma entrega ou coleta para hoje.</div>');
   return ban+l.map(function(e){
-    var st=String(e.status||"").toUpperCase(),fez=S.env["e"+e.l]===("s:"+st),col=ehCol(e);
-    var tag=st==="ENTREGUE"?'<span class="tag s-OK">ENTREGUE</span>':st==="EM ROTA"?'<span class="tag s-ROTA">EM ROTA</span>':'<span class="tag s-ABERTO">'+esc(e.status||"NÃO INICIADA")+'</span>';
+    var st=String(e.status||"").toUpperCase(),fez=S.env["e"+e.l]===("s:"+st),col=ehCol(e),nef=/^N.O EFETUADA$/.test(st);
+    var tag=st==="ENTREGUE"?'<span class="tag s-OK">ENTREGUE</span>':st==="EM ROTA"?'<span class="tag s-ROTA">EM ROTA</span>':nef?'<span class="tag" style="background:#a8362c">NÃO ENTREGUE</span>':'<span class="tag s-ABERTO">'+esc(e.status||"NÃO INICIADA")+'</span>';
     var bt="";
     if(fez)bt='<div class="msg">Enviado. Atualiza em instantes.</div>';
+    else if(nef)bt='<div class="msg">Você avisou que não conseguiu entregar. A programação já sabe.</div>';
     else if(st!=="ENTREGUE"&&st!=="EM ROTA")bt=okck?'<button class="p big" data-a="entIni" data-l="'+e.l+'">Iniciar entrega</button>':'<div class="msg">Faça o checklist para poder iniciar.</div>';
     else if(st==="EM ROTA")bt='<button class="p big" data-a="entFim" data-l="'+e.l+'">Cheguei / Finalizar</button>';
-    return '<div class="mcard"><div class="mrow"><b>'+esc(col?"COLETA":viagemTxt(e.viagem))+'</b>'+tag+'</div><div class="mcli">'+esc(e.cliente)+'</div><div class="msub" style="font-size:15px;color:var(--tx)">'+(col?esc(e.mat||"COLETA"):'Peso total: '+esc(e.qtd||"?")+' kg · NF '+esc(e.nf||"não informada"))+'</div><div class="msub" style="font-size:14px;color:var(--tx);margin:6px 0">📍 '+esc(endTxt(e))+'</div>'+navBtns(e)+(e.ocorr?'<div class="msub" style="color:#ffb4a8">⚠ '+esc(e.ocorr)+'</div>':"")+bt+(st!=="ENTREGUE"?'<button class="big" style="padding:9px;font-size:14px" data-a="entOco" data-l="'+e.l+'">Registrar ocorrência</button>':"")+'</div>';
+    return '<div class="mcard"><div class="mrow"><b>'+esc(col?"COLETA":viagemTxt(e.viagem))+'</b>'+tag+'</div><div class="mcli">'+esc(e.cliente)+'</div><div class="msub" style="font-size:15px;color:var(--tx)">'+(col?esc(e.mat||"COLETA"):'Peso total: '+esc(e.qtd||"?")+' kg · NF '+esc(e.nf||"não informada"))+'</div><div class="msub" style="font-size:14px;color:var(--tx);margin:6px 0">📍 '+esc(endTxt(e))+'</div>'+navBtns(e)+(e.ocorr?'<div class="msub" style="color:#ffb4a8">⚠ '+esc(e.ocorr)+'</div>':"")+bt+(st!=="ENTREGUE"&&!nef?'<button class="big" style="padding:9px;font-size:14px" data-a="entOco" data-l="'+e.l+'">Registrar ocorrência</button>':"")+'</div>';
   }).join("");
 }
 function manut(c,v){
@@ -300,6 +301,10 @@ async function envia(a,chave){
   }catch(e){er("Sem conexão. Nada foi enviado — tente de novo.")}
 }
 function ent(l){return (S.st.vdoc.entregas||[]).filter(function(x){return x.l===+l})[0]}
+/* ocorrência que não é culpa do cliente não entra nas análises dele: o painel procura este texto */
+var OC_FORA="(não foi o cliente)";
+var OC_CX='<label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="ocf" style="width:22px;height:22px;flex:none;margin:0">A ocorrência não foi por causa do cliente</label>';
+function ocTxt(){var t=$("oc").value.trim();return t&&$("ocf").checked?t+" "+OC_FORA:t}
 var ACOES={
  troca:function(){
   var st=S.st,at=st.colab.veiculo,op=(st.frota||[]).filter(function(x){return x!==at});
@@ -322,9 +327,9 @@ var ACOES={
   $("cn").onclick=fecha;$("ok").onclick=async function(){var t=$("cdt").value.trim();if(!t)return er("Informe o destino.");if(!$("cds").value.trim())return er("Informe o que você coletou.");$("ok").disabled=true;
    if(!ref){var h=agoraTxt();ref=h.slice(0,5)+h.slice(10)} /* a mesma referência se precisar tentar de novo: não vira outra coleta */
    var g=await geo();await envia({tipo:"col_nova",destino:t,desc:$("cds").value.trim(),ref:ref,geo:g},"");if($("ok"))$("ok").disabled=false}},
- entOco:function(d){var e=ent(d.l);if(!e)return;
-  modal('<h3>Registrar ocorrência</h3><div class="msg">'+esc(e.cliente)+'</div><label for="oc2">O que aconteceu?</label><textarea id="oc2" rows="4"></textarea><div id="mer"></div><button class="p big" id="ok">Enviar ocorrência</button><button class="big" id="cn">Cancelar</button>');
-  $("cn").onclick=fecha;$("ok").onclick=async function(){var t=$("oc2").value.trim();if(!t)return er("Descreva a ocorrência.");$("ok").disabled=true;await envia({tipo:"ent_oco",l:+d.l,pedido:e.pedido,texto:t},"");if($("ok"))$("ok").disabled=false}},
+ entOco:function(d){var e=ent(d.l);if(!e)return;var col=ehCol(e),op=function(n,v,t){return '<label style="display:flex;gap:10px;align-items:center;padding:12px;border:1px solid #4A5560;border-radius:8px;margin:6px 0;color:var(--tx)"><input type="radio" name="'+n+'" value="'+v+'" style="width:22px;height:22px;flex:none;margin:0"><span>'+t+'</span></label>'},sel=function(n){var r=document.querySelector('input[name="'+n+'"]:checked');return r?r.value:""};
+  modal('<h3>Registrar ocorrência</h3><div class="msg">'+esc(e.cliente)+'</div><label for="oc2">O que aconteceu?</label><textarea id="oc2" rows="3" maxlength="900"></textarea><label>Isso impediu a '+(col?"coleta":"entrega")+'?</label>'+op("oci","1","<b>Sim</b>, não consegui "+(col?"fazer":"entregar"))+op("oci","0","<b>Não</b>, "+(col?"a coleta":"a entrega")+" continua")+'<label>O motivo foi do cliente?</label>'+op("occ","1","<b>Sim</b>: fechado, recusou, não pôde receber")+op("occ","0","<b>Não</b>: trânsito, chuva, problema no veículo")+'<div id="mer"></div><button class="p big" id="ok">Enviar ocorrência</button><button class="big" id="cn">Cancelar</button>');
+  $("cn").onclick=fecha;$("ok").onclick=async function(){var t=$("oc2").value.trim();if(!t)return er("Descreva a ocorrência.");var im=sel("oci"),cl=sel("occ");if(!im)return er("Responda se impediu a "+(col?"coleta.":"entrega."));if(!cl)return er("Responda se o motivo foi do cliente.");$("ok").disabled=true;await envia({tipo:"ent_oco",l:+d.l,pedido:e.pedido,texto:(im==="1"?"NÃO ENTREGUE: ":"")+t+(cl==="0"?" "+OC_FORA:""),impediu:+im},im==="1"?"e"+d.l:"");if($("ok"))$("ok").disabled=false}},
  ckRefaz:async function(d){var p=S.pend.filter(function(q){return q.id===d.id})[0];S.pend=S.pend.filter(function(q){return q.id!==d.id});if(p&&p.ras)await dbGrava({id:"rasc",email:p.email,vei:p.vei,dia:hojeBR(),v:p.ras.v,t:p.ras.t,f:p.f.map(function(f){return f.d})});await dbTira(d.id);ACOES.ckAbre()},
  ckAbre:async function(){
   var vei=S.st.colab.veiculo,ras=await dbx(function(s){return s.get("rasc")}).catch(function(){return null});
@@ -373,9 +378,9 @@ var ACOES={
   $("cn").onclick=fecha;$("ok").onclick=async function(){$("ok").disabled=true;var g=await geo();envia({tipo:"ent_ini",l:+d.l,pedido:e.pedido,geo:g},"e"+d.l).then(function(){$("ok")&&($("ok").disabled=false)})}},
  entFim:function(d){var e=ent(d.l);if(!e)return;
   if(ehCol(e)){ /* coleta é movimento interno: só finaliza, sem foto */
-   modal('<h3>Finalizar coleta</h3><div class="msg">'+esc(e.cliente)+'</div><label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea><div id="mer"></div><button class="p big" id="ok">Finalizar coleta</button><button class="big" id="cn">Cancelar</button>');
-   $("cn").onclick=fecha;$("ok").onclick=async function(){$("ok").disabled=true;var g=await geo();await envia({tipo:"ent_fim",l:+d.l,pedido:e.pedido,ocorr:$("oc").value.trim(),canhoto:"",extras:[],geo:g},"e"+d.l);if($("ok"))$("ok").disabled=false};return}
-  modal('<h3>Finalizar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><label>Foto do canhoto (obrigatória)</label>'+fcampo("ft","Tirar foto do canhoto")+'<label>Foto adicional 1 (opcional)</label>'+fcampo("fx1","Tirar foto adicional")+'<label>Foto adicional 2 (opcional)</label>'+fcampo("fx2","Tirar foto adicional")+'<label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea><div id="mer"></div><button class="p big" id="ok">Confirmar entrega</button><button class="big" id="cn">Cancelar</button>');
+   modal('<h3>Finalizar coleta</h3><div class="msg">'+esc(e.cliente)+'</div><label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea>'+OC_CX+'<div id="mer"></div><button class="p big" id="ok">Finalizar coleta</button><button class="big" id="cn">Cancelar</button>');
+   $("cn").onclick=fecha;$("ok").onclick=async function(){$("ok").disabled=true;var g=await geo();await envia({tipo:"ent_fim",l:+d.l,pedido:e.pedido,ocorr:ocTxt(),canhoto:"",extras:[],geo:g},"e"+d.l);if($("ok"))$("ok").disabled=false};return}
+  modal('<h3>Finalizar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><label>Foto do canhoto (obrigatória)</label>'+fcampo("ft","Tirar foto do canhoto")+'<label>Foto adicional 1 (opcional)</label>'+fcampo("fx1","Tirar foto adicional")+'<label>Foto adicional 2 (opcional)</label>'+fcampo("fx2","Tirar foto adicional")+'<label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea>'+OC_CX+'<div id="mer"></div><button class="p big" id="ok">Confirmar entrega</button><button class="big" id="cn">Cancelar</button>');
   fligar();$("cn").onclick=fecha;
   /* pelo menos uma foto boa: a do canhoto é conferida no celular; as adicionais são livres */
   var ft=$("ft"),mostra=ft.onchange,boa=null,ruim=function(x){boa=null;ft.value="";mostra();er(x.message)};
@@ -387,7 +392,7 @@ var ACOES={
    try{dados=await (boa||foto(f,1))}catch(x){if($("ft")===ft){ruim(x);$("ok").disabled=false}return}
    try{er("Enviando as fotos…");var r=await call("enviarFoto",S.tok,dados,"canhoto_"+e.pedido);if(!r.ok)throw new Error(r.msg||"falhou");url=r.url;
      for(var q=1;q<=2;q++){var fx=$("fx"+q).files[0];if(fx){var r2=await call("enviarFoto",S.tok,await foto(fx),"extra"+q+"_"+e.pedido);if(!r2.ok)throw new Error(r2.msg||"falhou");extras.push(r2.url)}}}catch(x){er("Foto não enviou. Tente de novo.");$("ok").disabled=false;return}
-   var g=await geo();await envia({tipo:"ent_fim",l:+d.l,pedido:e.pedido,ocorr:$("oc").value.trim(),canhoto:url,extras:extras,geo:g},"e"+d.l);if($("ok"))$("ok").disabled=false}},
+   var g=await geo();await envia({tipo:"ent_fim",l:+d.l,pedido:e.pedido,ocorr:ocTxt(),canhoto:url,extras:extras,geo:g},"e"+d.l);if($("ok"))$("ok").disabled=false}},
  osNova:function(){
   modal('<h3>Abrir OS</h3><label for="t">Tipo</label><select id="t"><option>Corretiva</option><option>Melhoria</option></select><label for="d">Descreva o problema</label><textarea id="d" rows="3"></textarea><label>Foto (opcional)</label>'+fcampo("f","Tirar foto")+'<div id="mer"></div><button class="p big" id="ok">Enviar</button><button class="big" id="cn">Cancelar</button>');
   fligar();$("cn").onclick=fecha;$("ok").onclick=async function(){
