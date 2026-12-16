@@ -195,6 +195,32 @@ function fligar(){
     inp.onchange=function(){var f=inp.files[0],w=$("fb"+id);if(!f){w.classList.remove("ok");b.textContent="📷 Tirar foto";return}
       w.classList.add("ok");b.textContent="✔ Foto tirada (tocar para refazer)";try{var u=URL.createObjectURL(f);$("fi"+id).src=u}catch(e){}}})
 }
+/* Confere a foto do canhoto no próprio celular, sem internet: pequena, escura ou borrada é recusada na hora.
+   Os limites são folgados de propósito: só barram foto claramente ruim. O gestor pode desligar em Motoristas. */
+window.conferirCanhoto = function (tela, largura, altura) {
+  'use strict';
+  var L = { lado: 600, escura: 45, nitidez: 60 };
+  var k = Math.min(1, 800 / Math.max(tela.width, tela.height)), w = Math.round(tela.width * k), h = Math.round(tela.height * k);
+  var c = document.createElement('canvas'); c.width = w; c.height = h;
+  var x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(tela, 0, 0, w, h);
+  var p = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h), soma = 0;
+  for (var i = 0; i < g.length; i++) { g[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2]; soma += g[i]; }
+  // Nitidez (variação do laplaciano) em 8 x 8 pedaços. Vale a dos pedaços mais nítidos: o fundo liso em volta do papel não conta.
+  var n = 8, tw = Math.floor((w - 2) / n), th = Math.floor((h - 2) / n), v = [];
+  for (var a = 0; a < n; a++) for (var b = 0; b < n; b++) {
+    var s = 0, s2 = 0, q = 0;
+    for (var y = 1 + a * th; y < 1 + (a + 1) * th; y++) for (var z = 1 + b * tw; z < 1 + (b + 1) * tw; z++) {
+      var o = y * w + z, d = g[o - 1] + g[o + 1] + g[o - w] + g[o + w] - 4 * g[o]; s += d; s2 += d * d; q++;
+    }
+    v.push(q ? s2 / q - (s / q) * (s / q) : 0);
+  }
+  v.sort(function (m, r) { return r - m; });
+  var r = { luz: Math.round(soma / g.length), nitidez: Math.round(v[6]), lado: Math.min(largura, altura) };
+  r.motivo = r.lado < L.lado ? 'A foto ficou pequena demais. Use a câmera do celular, sem recorte.' :
+    r.luz < L.escura ? 'A foto ficou escura. Procure mais luz ou ligue o flash.' :
+    r.nitidez < L.nitidez ? 'A foto ficou borrada. Chegue perto do canhoto, espere focar e segure firme.' : '';
+  return r;
+};
 var CKV={};
 function ckOpt(t){return t==="c"?["ADEQUADO","SUBSTITUIR","NÃO APLICÁVEL"]:["SIM","NÃO"]}
 
@@ -204,12 +230,14 @@ function fecha(){$("mdl").classList.remove("on");$("mbox").innerHTML="";desenha(
 function er(t){$("mer").innerHTML='<div class="msg bad">'+esc(t)+'</div>'}
 function geoInit(){if(S.gi||!navigator.geolocation)return;S.gi=1;try{navigator.geolocation.watchPosition(function(p){S.pos=p.coords.latitude.toFixed(6)+", "+p.coords.longitude.toFixed(6);S.posT=Date.now()},function(){},{enableHighAccuracy:true,maximumAge:30000})}catch(e){}}
 function geo(){return new Promise(function(res){if(S.pos&&Date.now()-S.posT<600000)return res(S.pos);if(!navigator.geolocation)return res("");navigator.geolocation.getCurrentPosition(function(p){res(p.coords.latitude.toFixed(6)+", "+p.coords.longitude.toFixed(6))},function(){res("")},{timeout:6000,maximumAge:60000})})}
-function foto(file){
+function foto(file,canhoto){
   return new Promise(function(res,rej){
     var fr=new FileReader();fr.onerror=function(){rej(new Error("não leu a imagem"))};
     fr.onload=function(){var im=new Image();im.onerror=function(){rej(new Error("imagem inválida"))};im.onload=function(){
       var M=1280,k=Math.min(1,M/Math.max(im.width,im.height)),cv=document.createElement("canvas");cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);
-      cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);res(cv.toDataURL("image/jpeg",0.72))};im.src=fr.result};
+      cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);
+      if(canhoto&&S.st.confere_foto!==false){var m="";try{m=conferirCanhoto(cv,im.width,im.height).motivo}catch(x){}if(m){var ex=new Error(m+" Tire de novo.");ex.ruim=1;return rej(ex)}}
+      res(cv.toDataURL("image/jpeg",0.72))};im.src=fr.result};
     fr.readAsDataURL(file);
   });
 }
@@ -277,11 +305,16 @@ var ACOES={
   $("cn").onclick=fecha;$("ok").onclick=async function(){$("ok").disabled=true;var g=await geo();envia({tipo:"ent_ini",l:+d.l,pedido:e.pedido,geo:g},"e"+d.l).then(function(){$("ok")&&($("ok").disabled=false)})}},
  entFim:function(d){var e=ent(d.l);if(!e)return;
   modal('<h3>Finalizar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><label>Foto do canhoto (obrigatória)</label>'+fcampo("ft","Tirar foto do canhoto")+'<label>Foto adicional 1 (opcional)</label>'+fcampo("fx1","Tirar foto adicional")+'<label>Foto adicional 2 (opcional)</label>'+fcampo("fx2","Tirar foto adicional")+'<label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea><div id="mer"></div><button class="p big" id="ok">Confirmar entrega</button><button class="big" id="cn">Cancelar</button>');
-  fligar();$("cn").onclick=fecha;$("ok").onclick=async function(){
-   var f=$("ft").files[0],url="",extras=[];
+  fligar();$("cn").onclick=fecha;
+  /* pelo menos uma foto boa: a do canhoto é conferida no celular; as adicionais são livres */
+  var ft=$("ft"),mostra=ft.onchange,boa=null,ruim=function(x){boa=null;ft.value="";mostra();er(x.message)};
+  ft.onchange=function(){mostra();boa=null;$("mer").innerHTML="";var a=ft.files[0];if(!a)return;var b=boa=foto(a,1);b.catch(function(x){if(boa===b&&$("ft")===ft)ruim(x)})};
+  $("ok").onclick=async function(){
+   var f=ft.files[0],url="",extras=[],dados;
    if(!f)return er("A foto do canhoto é obrigatória.");
    $("ok").disabled=true;
-   try{er("Enviando as fotos…");var r=await call("enviarFoto",S.tok,await foto(f),"canhoto_"+e.pedido);if(!r.ok)throw new Error(r.msg||"falhou");url=r.url;
+   try{dados=await (boa||foto(f,1))}catch(x){if($("ft")===ft){ruim(x);$("ok").disabled=false}return}
+   try{er("Enviando as fotos…");var r=await call("enviarFoto",S.tok,dados,"canhoto_"+e.pedido);if(!r.ok)throw new Error(r.msg||"falhou");url=r.url;
      for(var q=1;q<=2;q++){var fx=$("fx"+q).files[0];if(fx){var r2=await call("enviarFoto",S.tok,await foto(fx),"extra"+q+"_"+e.pedido);if(!r2.ok)throw new Error(r2.msg||"falhou");extras.push(r2.url)}}}catch(x){er("Foto não enviou. Tente de novo.");$("ok").disabled=false;return}
    var g=await geo();await envia({tipo:"ent_fim",l:+d.l,pedido:e.pedido,ocorr:$("oc").value.trim(),canhoto:url,extras:extras,geo:g},"e"+d.l);if($("ok"))$("ok").disabled=false}},
  osNova:function(){
@@ -292,8 +325,10 @@ var ACOES={
    await envia({tipo:"os_nova",tipoOS:$("t").value,desc:d,foto:url},"");if($("ok"))$("ok").disabled=false}},
  osIni:function(d){envia({tipo:"os_ini",k:d.k},"o"+d.k)},
  osFim:function(d){
-  modal('<h3>Finalizar manutenção</h3><label for="km">Km do veículo agora</label><input id="km" inputmode="numeric" autocomplete="off"><div id="mer"></div><button class="p big" id="ok">Confirmar</button><button class="big" id="cn">Cancelar</button>');
-  $("cn").onclick=fecha;$("ok").onclick=function(){var km=kmv($("km").value);if(!km||km<=0)return er("Informe a km.");envia({tipo:"os_fim",k:d.k,km:km},"o"+d.k)}}
+  modal('<h3>Finalizar manutenção</h3><div id="okm"><div class="msg">Buscando o km do rastreador…</div></div><div id="mer"></div><button class="p big" id="ok">Confirmar</button><button class="big" id="cn">Cancelar</button>');
+  var kmA=0,alvo=$("okm");
+  kmRastreador(S.st.colab).then(function(k){kmA=k;alvo.innerHTML=k?'<div class="msg">Km pelo rastreador: <b>'+k.toLocaleString("pt-BR")+'</b>. Não precisa digitar.</div>':'<label for="km">Km do veículo agora</label><input id="km" inputmode="numeric" autocomplete="off">'});
+  $("cn").onclick=fecha;$("ok").onclick=function(){if(!kmA&&!$("km"))return er("Aguarde: buscando o km do rastreador.");var km=kmA||kmv($("km").value);if(!km||km<=0)return er("Informe a km.");envia({tipo:"os_fim",k:d.k,km:km},"o"+d.k)}}
 };
 /* ---- início ---- */
 S.email=le("dx_email");S.tok=le("dx_tok")||TOK0;if(S.tok)guarda("dx_tok",S.tok);
