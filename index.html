@@ -98,7 +98,7 @@ async function confirma(){
     S.tok=r.token;guarda("dx_tok",r.token);carrega(true);
   }catch(e){$("cer").innerHTML='<div class="msg bad">Sem conexão. Tente de novo.</div>';$("b4").disabled=false}
 }
-function sair(){tira("dx_tok");S.tok="";S.st=null;telaEmail()}
+function sair(){tira("dx_tok");tira("dx_st");S.tok="";S.st=null;telaEmail()}
 
 /* ---- dados ---- */
 async function carrega(primeira){
@@ -106,8 +106,8 @@ async function carrega(primeira){
   try{
     var r=await call("estado",S.tok);
     if(r&&r.sair){sair();if(r.msg)telaEmail(r.msg,true);return}
-    if(r&&r.ok){S.st=r;S.off=false;geoInit();desenha()}
-  }catch(e){S.off=true;if(!S.st)$("app").innerHTML='<div class="msg bad">Sem conexão. <button id="rt">Tentar de novo</button></div>',$("rt").onclick=function(){carrega()}}
+    if(r&&r.ok){S.st=r;S.off=false;guarda("dx_st",JSON.stringify(r));geoInit();desenha()}
+  }catch(e){S.off=true;if(!S.st)try{S.st=JSON.parse(le("dx_st"))}catch(x){}if(S.st)desenha();else $("app").innerHTML='<div class="msg bad">Sem conexão. <button id="rt">Tentar de novo</button></div>',$("rt").onclick=function(){carrega()}}
   finally{S.busy=false}
 }
 function desenha(){
@@ -123,6 +123,7 @@ function desenha(){
   if(!TOK0&&URL0)h+='<div class="msg bad"><b>Login ainda não fixado neste aparelho.</b> Toque no botão para fixar; depois, na tela que abrir, use Compartilhar → Adicionar à Tela de Início e apague o atalho antigo.</div><a class="p big" style="display:block;text-align:center;text-decoration:none;border-radius:6px;padding:14px;background:var(--acc);color:#1b1b1b;font-weight:700;margin:8px 0" target="_top" href="'+URL0+'?t='+S.tok+'">Fixar meu login</a>';
   if(S.off)h+='<div class="msg bad">Sem conexão — mostrando o último que carregou.</div>';
   if(S.aviso)h+='<div class="msg ok">'+esc(S.aviso)+'</div>';
+  h+=ckPendTxt();
   if(c.indisp)h+='<div class="msg bad">'+(String(c.indisp).indexOf("BLOQ:")===0?'Veículo indisponível (gestão: '+esc(String(c.indisp).slice(5))+')':'Veículo em manutenção (OS '+esc(c.indisp)+')')+'. Sem entregas hoje.</div>';
   h+='<div class="mtabs">'+tabs.map(function(t){return '<button data-t="'+t[0]+'" class="'+(S.tab===t[0]?"on":"")+'">'+t[1]+'</button>'}).join("")+'</div>';
   if(!c.veiculo)h+='<div class="msg">Você está sem veículo na programação. Fale com quem programa as entregas.</div>';
@@ -221,8 +222,55 @@ window.conferirCanhoto = function (tela, largura, altura) {
     r.nitidez < L.nitidez ? 'A foto ficou borrada. Chegue perto do canhoto, espere focar e segure firme.' : '';
   return r;
 };
-var CKV={};
+var CKV={},CKP=[];
 function ckOpt(t){return t==="c"?["ADEQUADO","SUBSTITUIR","NÃO APLICÁVEL"]:["SIM","NÃO"]}
+
+/* ---- checklist guardado no celular ----
+   Ao enviar, as respostas e as fotos ficam no aparelho e o checklist já vale. Primeiro vão as respostas (pequenas, o painel mostra como feito);
+   as fotos sobem uma a uma, de novo e de novo, até chegarem. Fechou o app no meio: continua quando abrir. */
+S.pend=[];
+function dbx(f){return new Promise(function(ok,no){var q=indexedDB.open("dxapp",1);q.onupgradeneeded=function(){q.result.createObjectStore("ck",{keyPath:"id"})};q.onerror=function(){no(q.error)};
+  q.onsuccess=function(){var b=q.result,t=b.transaction("ck","readwrite"),r=f(t.objectStore("ck"));t.oncomplete=function(){b.close();ok(r&&r.result)};t.onerror=t.onabort=function(){b.close();no(t.error)}}})}
+function dbGrava(o){return dbx(function(s){return s.put(o)}).then(function(){return true},function(){return false})}
+function dbTira(id){return dbx(function(s){return s.delete(id)}).catch(function(){})}
+function callT(ms){var a=[].slice.call(arguments,1),x=window.AbortController?new AbortController():null,t;
+  return Promise.race([fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:a[0],args:a.slice(1)}),redirect:"follow",signal:x?x.signal:undefined}).then(function(r){return r.json()}),
+    new Promise(function(_,no){t=setTimeout(function(){no(new Error("demorou"));if(x)x.abort()},ms)})]).finally(function(){clearTimeout(t)})}
+function agoraTxt(){var d=new Date(),p=function(n){return (n<10?"0":"")+n};return hojeBR()+" "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds())}
+function ckMeus(){return S.pend.filter(function(p){return p.email===S.email})}
+function ckAcao(p,fim){var r=Object.assign({},p.r);if(fim)CKF.forEach(function(f,j){r[f[0]]=p.f[j].u});return {tipo:"checklist",km:p.km,r:r,geo:p.geo,uid:p.id,feito:p.feito,vei:p.vei,fim:fim?1:0}}
+/* "ok", "sair", "rede" ou {msg} quando o painel recusa */
+async function ckReg(p,fim,ms){
+  var r;try{r=await callT(ms,"enviarAcao",S.tok,ckAcao(p,fim))}catch(e){return "rede"}
+  if(r&&r.ok)return "ok";if(r&&r.sair)return "sair";if(!r||/^Erro/.test(r.msg||""))return "rede";return {msg:r.msg||"O painel não aceitou."}
+}
+async function ckSobe(){
+  if(S.sobe||!S.tok)return;S.sobe=1;
+  try{
+    var l=ckMeus().filter(function(p){return !p.erro&&!p.abre});
+    for(var i=0;i<l.length;i++){var p=l[i],x;
+      if(!p.reg){x=await ckReg(p,0,30000);if(x==="sair"){sair();return}if(x==="rede")return;if(x.msg){await ckRecusa(p,x.msg);continue}p.reg=1;await dbGrava(p);setTimeout(carrega,9000)}
+      for(var j=0;j<p.f.length;j++)if(!p.f[j].u){
+        var rf=await callT(90000,"enviarFoto",S.tok,p.f[j].d,"checklist_"+j);
+        if(rf&&rf.sair){sair();return}if(!rf||!rf.ok)return;
+        p.f[j]={u:rf.url,d:""};await dbGrava(p);desenha()}
+      x=await ckReg(p,1,30000);if(x==="sair"){sair();return}if(x==="rede")return;if(x.msg){await ckRecusa(p,x.msg);continue}
+      S.pend=S.pend.filter(function(q){return q!==p});await dbTira(p.id);S.aviso="Checklist enviado por completo, com as 4 fotos.";desenha();setTimeout(function(){S.aviso="";desenha()},12000)}
+  }catch(e){}finally{S.sobe=0}
+}
+async function ckRecusa(p,m){p.erro=m;tira("dx_ck");await dbGrava(p);desenha()}
+function ckPendTxt(){
+  return ckMeus().map(function(p){
+    if(p.erro)return '<div class="msg bad"><b>O checklist de '+esc(p.feito.slice(0,5))+' não foi aceito:</b> '+esc(p.erro)+'</div><button class="p big" data-a="ckRefaz" data-id="'+esc(p.id)+'">Refazer checklist</button>';
+    var n=p.f.filter(function(f){return !f.u}).length;
+    return '<div class="msg"><b>'+(p.reg?"Checklist registrado.":"Checklist feito e guardado no celular.")+'</b> '+(n?"Falta"+(n>1?"m":"")+" subir "+n+" foto"+(n>1?"s":""):"Falta confirmar as fotos")+'. Vai sozinho quando o sinal melhorar: pode seguir com as entregas.'+(S.semDb?' <b>Não feche o app até terminar.</b>':'')+'</div>'}).join("");
+}
+function ckInicia(){dbx(function(s){return s.getAll()}).then(function(l){S.pend=(l||[]).filter(function(p){return p.id!=="rasc"}).concat(S.pend);if(S.st)desenha();ckSobe()},function(){S.semDb=1});
+  setInterval(ckSobe,20000);window.addEventListener("online",ckSobe);document.addEventListener("visibilitychange",function(){if(!document.hidden)ckSobe()})}
+/* rascunho: o celular pode fechar o app ao abrir a câmera; as respostas e fotos já tiradas voltam ao abrir de novo */
+function ckTxt(){var t={};document.querySelectorAll("#mbox textarea,#mbox #ckm").forEach(function(x){if(x.value)t[x.id]=x.value});return t}
+function ckRasc(){clearTimeout(S.rt);S.rt=setTimeout(function(){if(!$("cob")||!CKV.__)return;
+  dbGrava({id:"rasc",email:S.email,vei:CKV.__,dia:hojeBR(),v:Object.assign({},CKV),t:ckTxt(),f:CKP.slice()})},300)}
 
 /* ---- ações ---- */
 function modal(h){$("mbox").innerHTML=h;$("mdl").classList.add("on")}
@@ -270,8 +318,11 @@ var ACOES={
  entOco:function(d){var e=ent(d.l);if(!e)return;
   modal('<h3>Registrar ocorrência</h3><div class="msg">'+esc(e.cliente)+'</div><label for="oc2">O que aconteceu?</label><textarea id="oc2" rows="4"></textarea><div id="mer"></div><button class="p big" id="ok">Enviar ocorrência</button><button class="big" id="cn">Cancelar</button>');
   $("cn").onclick=fecha;$("ok").onclick=async function(){var t=$("oc2").value.trim();if(!t)return er("Descreva a ocorrência.");$("ok").disabled=true;await envia({tipo:"ent_oco",l:+d.l,pedido:e.pedido,texto:t},"");if($("ok"))$("ok").disabled=false}},
- ckAbre:function(){
-  var h='<h3>Checklist do veículo</h3><div class="msg">'+esc(S.st.colab.veiculo)+'</div><div id="ckk"><div class="msg">Buscando o km do rastreador…</div></div>';
+ ckRefaz:async function(d){var p=S.pend.filter(function(q){return q.id===d.id})[0];S.pend=S.pend.filter(function(q){return q.id!==d.id});if(p&&p.ras)await dbGrava({id:"rasc",email:p.email,vei:p.vei,dia:hojeBR(),v:p.ras.v,t:p.ras.t,f:p.f.map(function(f){return f.d})});await dbTira(d.id);ACOES.ckAbre()},
+ ckAbre:async function(){
+  var vei=S.st.colab.veiculo,ras=await dbx(function(s){return s.get("rasc")}).catch(function(){return null});
+  if(ras&&(ras.email!==S.email||ras.vei!==vei||ras.dia!==hojeBR()))ras=null;
+  var h='<h3>Checklist do veículo</h3><div class="msg">'+esc(vei)+'</div>'+(ras?'<div class="msg ok">Continuando de onde você parou.</div>':'')+'<div id="ckk"><div class="msg">Buscando o km do rastreador…</div></div>';
   CKI.forEach(function(it,i){
     h+='<label>'+esc(it[1])+'</label><div class="seg" id="ck'+i+'">'+ckOpt(it[2]).map(function(o){return '<button type="button" data-i="'+i+'" data-v="'+o+'">'+(o==="NÃO APLICÁVEL"?"NÃO APLIC.":o)+'</button>'}).join("")+'</div>';
     if(it[2]==="v")h+='<div id="cd'+i+'" style="display:none"><textarea id="ct'+i+'" rows="2" placeholder="'+esc(it[3])+'"></textarea></div>';
@@ -280,26 +331,36 @@ var ACOES={
   CKF.forEach(function(f,i){h+='<label>Foto: '+f[1]+'</label>'+fcampo("cf"+i,"Tirar foto")});
   h+='<div id="mer"></div><button class="p big" id="ok">Enviar checklist</button><button class="big" id="cn">Cancelar</button>';
   modal(h);
-  CKV={};fligar();
+  CKV={__:vei};CKP=[];
+  var marcaFoto=function(j,u){CKP[j]=u;$("fbcf"+j).classList.add("ok");$("ficf"+j).src=u;document.querySelector('[data-cam="cf'+j+'"]').textContent="✔ Foto tirada (tocar para refazer)"};
+  CKF.forEach(function(f,j){var inp=$("cf"+j),bt=document.querySelector('[data-cam="cf'+j+'"]');bt.onclick=function(){inp.click()};
+    inp.onchange=async function(){var a=inp.files[0];if(!a)return;var v0=CKV;try{var u=await foto(a);if(CKV!==v0||!$("fbcf"+j))return;marcaFoto(j,u);ckRasc()}catch(x){if($("mer"))er("A foto "+f[1]+" não abriu. Tire de novo.")}}});
+  var marca=function(i,v){CKV[i]=v;document.querySelectorAll("#ck"+i+" button").forEach(function(x){x.classList.toggle("on",x.dataset.v===v)});var d=$("cd"+i);if(d)d.style.display=v==="NÃO"?"block":"none"};
+  document.querySelectorAll("#mbox .seg button").forEach(function(b){b.onclick=function(){marca(b.dataset.i,b.dataset.v);ckRasc()}});
+  $("mbox").oninput=ckRasc;
+  if(ras){Object.keys(ras.v).forEach(function(i){if(i!=="__")marca(i,ras.v[i])});Object.keys(ras.t).forEach(function(k){if($(k))$(k).value=ras.t[k]});(ras.f||[]).forEach(function(u,j){if(u)marcaFoto(j,u)})}
   var kmA=0,alvo=$("ckk");
-  kmRastreador(S.st.colab).then(function(k){kmA=k;alvo.innerHTML=k?'<div class="msg">Km pelo rastreador: <b>'+k.toLocaleString("pt-BR")+'</b>. Não precisa digitar.</div>':'<label for="ckm">Km atual do veículo</label><input id="ckm" inputmode="numeric" autocomplete="off">'});
-  document.querySelectorAll("#mbox .seg button").forEach(function(b){b.onclick=function(){var i=b.dataset.i;CKV[i]=b.dataset.v;
-    document.querySelectorAll("#ck"+i+" button").forEach(function(x){x.classList.toggle("on",x===b)});var d=$("cd"+i);if(d)d.style.display=b.dataset.v==="NÃO"?"block":"none"}});
-  $("cn").onclick=fecha;
+  kmRastreador(S.st.colab).then(function(k){kmA=k;alvo.innerHTML=k?'<div class="msg">Km pelo rastreador: <b>'+k.toLocaleString("pt-BR")+'</b>. Não precisa digitar.</div>':'<label for="ckm">Km atual do veículo</label><input id="ckm" inputmode="numeric" autocomplete="off" value="'+esc(ras&&ras.t.ckm||"")+'">'});
+  var sai=function(){$("mbox").oninput=null;CKV={};clearTimeout(S.rt)};
+  $("cn").onclick=function(){sai();fecha()};
   $("ok").onclick=async function(){
    if(!kmA&&!$("ckm"))return er("Aguarde: buscando o km do rastreador.");
    var km=kmA||kmv($("ckm").value);if(!km||km<=0)return er("Informe a km atual.");
    var r={};
    for(var i=0;i<CKI.length;i++){var it=CKI[i],val=CKV[i]||"";if(!val)return er("Responda: "+it[1]);r[it[0]]=val;
     if(it[2]==="v"&&val==="NÃO"){var tx=$("ct"+i).value.trim();if(!tx)return er("Descreva: "+it[1]);r[it[3]]=tx}}
-   for(var j=0;j<CKF.length;j++)if(!$("cf"+j).files[0])return er("Falta a foto: "+CKF[j][1]);
-   $("ok").disabled=true;
-   try{for(var j=0;j<CKF.length;j++){er("Enviando foto "+(j+1)+" de 4…");var rf=await call("enviarFoto",S.tok,await foto($("cf"+j).files[0]),"checklist_"+j);if(!rf.ok)throw new Error(rf.msg||"falhou");r[CKF[j][0]]=rf.url}}
-   catch(x){er("Foto não enviou. Tente de novo.");$("ok").disabled=false;return}
-   var ob=$("cob").value.trim();r[CK_OBS]=ob||"NÃO";
-   var g=await geo();
-   await envia({tipo:"checklist",km:km,r:r,geo:g},"ck");
-   if($("ok"))$("ok").disabled=false}},
+   for(var j=0;j<CKF.length;j++)if(!CKP[j])return er("Falta a foto: "+CKF[j][1]);
+   $("ok").disabled=true;$("cn").disabled=true;$("mer").innerHTML='<div class="msg">Guardando e enviando…</div>';
+   r[CK_OBS]=$("cob").value.trim()||"NÃO";
+   var p={id:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),email:S.email,vei:vei,feito:agoraTxt(),km:km,r:r,geo:await geo(),f:CKP.map(function(u){return {d:u,u:""}}),ras:{v:Object.assign({},CKV),t:ckTxt()},abre:1};
+   S.pend.push(p);if(!await dbGrava(Object.assign({},p,{abre:0})))S.semDb=1;
+   var x=await ckReg(p,0,12000);
+   if(x.msg){S.pend=S.pend.filter(function(q){return q!==p});await dbTira(p.id);er(x.msg);$("ok").disabled=false;$("cn").disabled=false;return}
+   p.abre=0;if(x==="ok")p.reg=1;await dbGrava(p);
+   guarda("dx_ck",hojeBR()+"|"+vei+"|"+(S.st&&S.st.desde||""));
+   sai();await dbTira("rasc");
+   if(x==="sair"){$("mdl").classList.remove("on");$("mbox").innerHTML="";sair();return}
+   fecha();ckSobe();if(x==="ok")[4000,9000,20000].forEach(function(t){setTimeout(carrega,t)})}},
  entIni:function(d){var e=ent(d.l);if(!e)return;
   modal('<h3>Iniciar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><div id="mer"></div><button class="p big" id="ok">Confirmar saída</button><button class="big" id="cn">Cancelar</button>');
   $("cn").onclick=fecha;$("ok").onclick=async function(){$("ok").disabled=true;var g=await geo();envia({tipo:"ent_ini",l:+d.l,pedido:e.pedido,geo:g},"e"+d.l).then(function(){$("ok")&&($("ok").disabled=false)})}},
@@ -333,6 +394,7 @@ var ACOES={
 /* ---- início ---- */
 S.email=le("dx_email");S.tok=le("dx_tok")||TOK0;if(S.tok)guarda("dx_tok",S.tok);
 if(S.tok)carrega();else telaEmail();
+ckInicia();
 setInterval(function(){if(S.tok&&!document.hidden)carrega()},30000);document.addEventListener("visibilitychange",function(){if(S.tok&&!document.hidden)carrega()});
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&S.tok)carrega()});
 
