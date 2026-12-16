@@ -138,7 +138,7 @@ function desenha(){
 function endTxt(e){var s=String(e.end||"").replace(/\s*\n+\s*/g,", ").replace(/,?\s*BRASIL\s*$/i,"").trim();return s||String(e.cidade||"Endereço não informado")}
 function navBtns(e){var q=encodeURIComponent(e.eq||endTxt(e));if(!(e.end||e.cidade))return "";return '<div style="display:flex;gap:8px;margin:6px 0"><a class="nv" target="_blank" rel="noopener" href="https://waze.com/ul?q='+q+'&navigate=yes">Waze</a><a class="nv" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination='+q+'">Google Maps</a></div>'}
 function viagemTxt(v){v=String(v||"").trim();return /^\d+$/.test(v)?v+"ª ENTREGA":(v||"ENTREGA")}
-function ehCol(e){return /^COLETA\b/i.test(String(e.pedido||"").trim())}
+function ehCol(e){return /^COLETA\b/i.test(String(e.pedido||"").trim())||/^COLETA\b/i.test(String(e.mat||"").trim())}
 function entregas(c,v){
   if(c.indisp)return "";
   var tot=v.entregas||[],l=tot.filter(function(e){return String(e.status||"").toUpperCase()!=="ENTREGUE"&&!S.fim[e.l]}),okck=ckFeito(v),ban=ckBanner(c,v)+(okck?'<button class="big" data-a="colNova" style="background:#F2C94C;border-color:#F2C94C;color:#000;font-weight:700">+ Registrar coleta</button>':"");if(!l.length)return ban+(tot.length?'<div class="msg ok">✔ Todas as entregas de hoje foram concluídas.</div>':'<div class="vazio">Nenhuma entrega ou coleta para hoje.</div>');
@@ -317,9 +317,9 @@ var ACOES={
  },
  minhas:function(){S.minhas=!S.minhas;desenha()},
  colNova:function(){ /* sai de onde o motorista está e já nasce em rota; ele só diz para onde vai */
-  modal('<h3>Registrar coleta</h3><div class="msg">A coleta já começa agora, do lugar onde você está. Ao chegar no destino, toque em <b>Cheguei / Finalizar</b>.</div><label for="cdt">Destino (para onde vai levar)</label><input id="cdt" autocomplete="off" maxlength="300"><label for="cds">O que você coletou? (opcional)</label><input id="cds" autocomplete="off" maxlength="500"><div id="mer"></div><button class="p big" id="ok">Registrar e iniciar</button><button class="big" id="cn">Cancelar</button>');
+  modal('<h3>Registrar coleta</h3><div class="msg">A coleta já começa agora, do lugar onde você está. Ao chegar no destino, toque em <b>Cheguei / Finalizar</b>.</div><label for="cdt">Destino (para onde vai levar)</label><input id="cdt" autocomplete="off" maxlength="300"><label for="cds">O que você coletou?</label><input id="cds" autocomplete="off" maxlength="500"><div id="mer"></div><button class="p big" id="ok">Registrar e iniciar</button><button class="big" id="cn">Cancelar</button>');
   var ref="";
-  $("cn").onclick=fecha;$("ok").onclick=async function(){var t=$("cdt").value.trim();if(!t)return er("Informe o destino.");$("ok").disabled=true;
+  $("cn").onclick=fecha;$("ok").onclick=async function(){var t=$("cdt").value.trim();if(!t)return er("Informe o destino.");if(!$("cds").value.trim())return er("Informe o que você coletou.");$("ok").disabled=true;
    if(!ref){var h=agoraTxt();ref=h.slice(0,5)+h.slice(10)} /* a mesma referência se precisar tentar de novo: não vira outra coleta */
    var g=await geo();await envia({tipo:"col_nova",destino:t,desc:$("cds").value.trim(),ref:ref,geo:g},"");if($("ok"))$("ok").disabled=false}},
  entOco:function(d){var e=ent(d.l);if(!e)return;
@@ -372,7 +372,10 @@ var ACOES={
   modal('<h3>Iniciar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><div id="mer"></div><button class="p big" id="ok">Confirmar saída</button><button class="big" id="cn">Cancelar</button>');
   $("cn").onclick=fecha;$("ok").onclick=async function(){$("ok").disabled=true;var g=await geo();envia({tipo:"ent_ini",l:+d.l,pedido:e.pedido,geo:g},"e"+d.l).then(function(){$("ok")&&($("ok").disabled=false)})}},
  entFim:function(d){var e=ent(d.l);if(!e)return;
-  modal('<h3>Finalizar '+(ehCol(e)?"coleta":"entrega")+'</h3><div class="msg">'+esc(e.cliente)+'</div><label>Foto do canhoto'+(ehCol(e)?" ou comprovante":"")+' (obrigatória)</label>'+fcampo("ft","Tirar foto do canhoto")+'<label>Foto adicional 1 (opcional)</label>'+fcampo("fx1","Tirar foto adicional")+'<label>Foto adicional 2 (opcional)</label>'+fcampo("fx2","Tirar foto adicional")+'<label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea><div id="mer"></div><button class="p big" id="ok">Confirmar entrega</button><button class="big" id="cn">Cancelar</button>');
+  if(ehCol(e)){ /* coleta é movimento interno: só finaliza, sem foto */
+   modal('<h3>Finalizar coleta</h3><div class="msg">'+esc(e.cliente)+'</div><label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea><div id="mer"></div><button class="p big" id="ok">Finalizar coleta</button><button class="big" id="cn">Cancelar</button>');
+   $("cn").onclick=fecha;$("ok").onclick=async function(){$("ok").disabled=true;var g=await geo();await envia({tipo:"ent_fim",l:+d.l,pedido:e.pedido,ocorr:$("oc").value.trim(),canhoto:"",extras:[],geo:g},"e"+d.l);if($("ok"))$("ok").disabled=false};return}
+  modal('<h3>Finalizar entrega</h3><div class="msg">'+esc(e.cliente)+'</div><label>Foto do canhoto (obrigatória)</label>'+fcampo("ft","Tirar foto do canhoto")+'<label>Foto adicional 1 (opcional)</label>'+fcampo("fx1","Tirar foto adicional")+'<label>Foto adicional 2 (opcional)</label>'+fcampo("fx2","Tirar foto adicional")+'<label for="oc">Ocorrência (se houver)</label><textarea id="oc" rows="2"></textarea><div id="mer"></div><button class="p big" id="ok">Confirmar entrega</button><button class="big" id="cn">Cancelar</button>');
   fligar();$("cn").onclick=fecha;
   /* pelo menos uma foto boa: a do canhoto é conferida no celular; as adicionais são livres */
   var ft=$("ft"),mostra=ft.onchange,boa=null,ruim=function(x){boa=null;ft.value="";mostra();er(x.message)};
