@@ -125,6 +125,8 @@ function desenha(){
   if(S.aviso)h+='<div class="msg ok">'+esc(S.aviso)+'</div>';
   h+=ckPendTxt();
   if(c.indisp)h+='<div class="msg bad">'+(String(c.indisp).indexOf("BLOQ:")===0?'Veículo indisponível (gestão: '+esc(String(c.indisp).slice(5))+')':'Veículo em manutenção (OS '+esc(c.indisp)+')')+'. Sem entregas hoje.</div>';
+  var orc=v&&v.hoje===hojeBR()&&perm.indexOf("MANUTENÇÃO")>=0&&S.tab!=="man"?(v.os||[]).filter(function(o){return paraOrc(o,String(c.email||"").toLowerCase())}):[];
+  if(orc.length)h+='<button class="big" data-a="irMan" style="background:#F2C94C;border-color:#F2C94C;color:#000;font-weight:700">'+(orc.length>1?orc.length+" OS para levar à oficina":"OS "+esc(orc[0].os)+" para levar à oficina"+(orc[0].prest?": "+esc(orc[0].prest):""))+'</button>';
   h+='<div class="mtabs">'+tabs.map(function(t){return '<button data-t="'+t[0]+'" class="'+(S.tab===t[0]?"on":"")+'">'+t[1]+'</button>'}).join("")+'</div>';
   if(!c.veiculo)h+='<div class="msg">Você está sem veículo na programação. Fale com quem programa as entregas.</div>';
   else if(!v)h+='<div class="vazio">Aguardando dados do veículo…</div>';
@@ -153,19 +155,22 @@ function entregas(c,v){
     return '<div class="mcard"><div class="mrow"><b>'+esc(col?"COLETA":viagemTxt(e.viagem))+'</b>'+tag+'</div><div class="mcli">'+esc(e.cliente)+'</div><div class="msub" style="font-size:15px;color:var(--tx)">'+(col?esc(e.mat||"COLETA"):'Peso total: '+esc(e.qtd||"?")+' kg · NF '+esc(e.nf||"não informada"))+'</div><div class="msub" style="font-size:14px;color:var(--tx);margin:6px 0">📍 '+esc(endTxt(e))+'</div>'+navBtns(e)+(e.ocorr?'<div class="msub" style="color:#ffb4a8">⚠ '+esc(e.ocorr)+'</div>':"")+bt+(st!=="ENTREGUE"&&!nef?'<button class="big" style="padding:9px;font-size:14px" data-a="entOco" data-l="'+e.l+'">Registrar ocorrência</button>':"")+'</div>';
   }).join("");
 }
+/* OS que a gestão mandou este motorista levar para orçamento; some quando passa o prazo */
+function paraOrc(o,me){return o.sit==="EM ORCAMENTO"&&o.resp===me&&(!o.ate||o.ate>Date.now())}
+function ateTxt(t){return new Date(t).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(", "," ")}
 function manut(c,v){
   var h=ckBanner(c,v)+'<button class="p big" data-a="osNova">+ Abrir OS (problema no veículo)</button>';
   var me=String(c.email||"").toLowerCase(),ab=(v.abertas||[]).filter(function(o){return o.por===me});
   h+='<button class="big" data-a="minhas">'+(S.minhas?"Voltar":"Minhas OS abertas ("+ab.length+")")+'</button>';
   if(S.minhas)return h+(ab.length?ab.map(function(o){return '<div class="mcard"><div class="mrow"><b>OS '+esc(o.os)+'</b>'+sitTag(o.sit)+'</div><div class="msub">'+esc(o.desc)+'</div></div>'}).join(""):'<div class="vazio">Nenhuma OS sua em aberto.</div>');
-  var l=(v.os||[]).filter(function(o){return o.sit!=="EM ORCAMENTO"||o.resp===me});if(!l.length)return h+'<div class="vazio">Nenhuma OS programada para você.</div>';
+  var l=(v.os||[]).filter(function(o){return o.sit!=="EM ORCAMENTO"||paraOrc(o,me)});if(!l.length)return h+'<div class="vazio">Nenhuma OS programada para você.</div>';
   return h+l.map(function(o){
     var fez=S.env["o"+o.k]==="s:"+o.sit,bt="";
     if(fez)bt='<div class="msg">Enviado. Atualiza em instantes.</div>';
     else if(o.sit==="PROGRAMADA")bt='<button class="p big" data-a="osIni" data-k="'+esc(o.k)+'">Iniciar manutenção</button>';
     else if(o.sit==="EM ANDAMENTO")bt='<button class="p big" data-a="osFim" data-k="'+esc(o.k)+'">Finalizar manutenção</button>';
-    else if(o.sit==="EM ORCAMENTO")bt='<div class="msg">Aguardando orçamento. Vá até a oficina quando puder; não precisa fazer nada no app.</div>';
-    return '<div class="mcard"><div class="mrow"><b>OS '+esc(o.os)+'</b>'+sitTag(o.sit)+'</div><div class="msub">'+esc(o.desc)+'</div>'+(o.prest?'<div class="msub">Oficina: '+esc(o.prest)+'</div>':"")+(o.end?'<div class="msub">📍 '+esc(o.end)+'</div>'+navBtns({eq:o.end,end:o.end}):"")+bt+'</div>';
+    else if(o.sit==="EM ORCAMENTO")bt='<div class="msg">Vá até a oficina fazer o orçamento'+(o.ate?" até "+ateTxt(o.ate):"")+'. Não precisa fazer nada no app.</div>';
+    return '<div class="mcard"><div class="mrow"><b>OS '+esc(o.os)+'</b>'+sitTag(o.sit)+'</div>'+(o.veic?'<div class="msub">Veículo: '+esc(o.veic)+'</div>':"")+'<div class="msub">'+esc(o.desc)+'</div>'+(o.prest?'<div class="msub">Oficina: '+esc(o.prest)+'</div>':"")+(o.end?'<div class="msub">📍 '+esc(o.end)+'</div>'+navBtns({eq:o.end,end:o.end}):"")+bt+'</div>';
   }).join("");
 }
 
@@ -320,6 +325,7 @@ var ACOES={
    }catch(e){er("Sem conexão. Tente de novo.");b.disabled=false;b.textContent="Trocar"}
   };
  },
+ irMan:function(){S.tab="man";S.minhas=false;desenha()},
  minhas:function(){S.minhas=!S.minhas;desenha()},
  colNova:function(){ /* sai de onde o motorista está e já nasce em rota; ele só diz para onde vai */
   modal('<h3>Registrar coleta</h3><div class="msg">A coleta já começa agora, do lugar onde você está. Ao chegar no destino, toque em <b>Cheguei / Finalizar</b>.</div><label for="cdt">Destino (para onde vai levar)</label><input id="cdt" autocomplete="off" maxlength="300"><label for="cds">O que você coletou?</label><input id="cds" autocomplete="off" maxlength="500"><div id="mer"></div><button class="p big" id="ok">Registrar e iniciar</button><button class="big" id="cn">Cancelar</button>');
