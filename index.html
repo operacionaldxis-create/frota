@@ -42,7 +42,7 @@ code,.mcli code{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace}</style
 <div id="app"><div class="vazio">Carregando…</div></div>
 <div id="mdl"><div id="mbox"></div></div>
 <script>
-var TOK0="",URL0="",API="https://script.google.com/macros/s/AKfycbwAfUnB3kis7uCJHNOU7KyVUByvXxd3_eW65nXkWHR3ztKbZ-gjHUw838hm6lsPtyWoYg/exec";
+var TOK0="",URL0="",API="https://frota.estruturante.workers.dev/api/app";
 var S={tok:"",email:"",st:null,tab:"ent",env:{},fim:{},passo:"email",busy:false,aviso:""};
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
@@ -414,7 +414,9 @@ var ACOES={
 };
 /* ---- início ---- */
 S.email=le("dx_email");S.tok=le("dx_tok")||TOK0;if(S.tok)guarda("dx_tok",S.tok);
-if(S.tok)carrega();else telaEmail();
+/* 19/12/2026: o app passou a falar com o servidor da frota. O acesso antigo não vale lá: pede o e-mail uma vez. */
+if(API.indexOf("http")===0&&!le("dx_srv")){guarda("dx_srv","1");if(S.tok){tira("dx_tok");tira("dx_st");S.tok="";telaEmail("O sistema mudou para o nosso servidor. Entre de novo com seu e-mail: é só desta vez.")}}
+if(S.tok)carrega();else if(!$("em"))telaEmail();
 ckInicia();
 setInterval(function(){if(S.tok&&!document.hidden)carrega()},30000);document.addEventListener("visibilitychange",function(){if(S.tok&&!document.hidden)carrega()});
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&S.tok)carrega()});
