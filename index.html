@@ -98,7 +98,22 @@ async function confirma(){
     S.tok=r.token;guarda("dx_tok",r.token);carrega(true);
   }catch(e){$("cer").innerHTML='<div class="msg bad">Sem conexão. Tente de novo.</div>';$("b4").disabled=false}
 }
-function sair(){tira("dx_tok");tira("dx_st");S.tok="";S.st=null;telaEmail()}
+function sair(){tira("dx_tok");tira("dx_st");docsLimpa([]);S.tok="";S.st=null;telaEmail()}
+
+/* ---- documentos do veículo: ficam guardados no celular para abrir sem sinal; saem quando a pessoa troca de veículo ou sai ---- */
+function docsLimpa(ids){try{Object.keys(localStorage).forEach(function(k){if(k.indexOf("dx_doc_")===0&&ids.indexOf(k.slice(7))<0)localStorage.removeItem(k)})}catch(e){}}
+async function docsGuarda(){
+  var l=S.st&&S.st.docs;if(!l)return;docsLimpa(l.map(function(d){return d.id}));
+  for(var i=0;i<l.length;i++)if(!le("dx_doc_"+l[i].id))try{var r=await call("documento",S.tok,l[i].id);if(r&&r.ok)guarda("dx_doc_"+l[i].id,r.img)}catch(e){return}
+}
+function docVe(id){
+  var l=(S.st&&S.st.docs)||[],d=l.filter(function(x){return x.id===id})[0]||l[0];if(!d)return;
+  modal('<div class="mrow"><b>'+esc(S.st.colab.veiculo)+'</b><button id="dcF">Fechar</button></div>'+(l.length>1?'<div class="mtabs">'+l.map(function(x){return '<button data-dc="'+esc(x.id)+'" class="'+(x.id===d.id?"on":"")+'">'+esc(x.nome)+'</button>'}).join("")+'</div>':'<div class="msub" style="margin:6px 0">'+esc(d.nome)+'</div>')+'<small>Toque no documento para aumentar.</small><div id="dcV" style="overflow:auto;max-height:70vh;margin-top:6px"><div class="msg">Abrindo…</div></div>');
+  $("dcF").onclick=fecha;document.querySelectorAll("#mbox [data-dc]").forEach(function(b){b.onclick=function(){docVe(b.dataset.dc)}});
+  var alvo=$("dcV"),mostra=function(src){alvo.innerHTML='<img alt="'+esc(d.nome)+'" style="width:100%;display:block;background:#fff">';var m=alvo.firstChild;m.src=src;m.onclick=function(ev){var g=m.style.width==="100%",r=m.getBoundingClientRect(),fx=(ev.clientX-r.left)/r.width,fy=(ev.clientY-r.top)/r.height;m.style.width=g?"250%":"100%";if(g){alvo.scrollLeft=fx*m.offsetWidth-alvo.clientWidth/2;alvo.scrollTop=fy*m.offsetHeight-alvo.clientHeight/2}}};
+  var g=le("dx_doc_"+d.id);if(g)return mostra(g);
+  call("documento",S.tok,d.id).then(function(r){if(r&&r.ok){guarda("dx_doc_"+d.id,r.img);mostra(r.img)}else alvo.innerHTML='<div class="msg bad">'+esc(r&&r.msg||"Não abriu. Tente de novo.")+'</div>'}).catch(function(){alvo.innerHTML='<div class="msg bad">Sem conexão. Este documento ainda não foi guardado neste celular.</div>'});
+}
 
 /* ---- dados ---- */
 async function carrega(primeira){
@@ -106,7 +121,7 @@ async function carrega(primeira){
   try{
     var r=await call("estado",S.tok);
     if(r&&r.sair){sair();if(r.msg)telaEmail(r.msg,true);return}
-    if(r&&r.ok){S.st=r;S.off=false;guarda("dx_st",JSON.stringify(r));geoInit();desenha()}
+    if(r&&r.ok){S.st=r;S.off=false;guarda("dx_st",JSON.stringify(r));geoInit();desenha();docsGuarda()}
   }catch(e){S.off=true;if(!S.st)try{S.st=JSON.parse(le("dx_st"))}catch(x){}if(S.st)desenha();else $("app").innerHTML='<div class="msg bad">Sem conexão. <button id="rt">Tentar de novo</button></div>',$("rt").onclick=function(){carrega()}}
   finally{S.busy=false}
 }
@@ -123,6 +138,7 @@ function desenha(){
   if(!TOK0&&URL0)h+='<div class="msg bad"><b>Login ainda não fixado neste aparelho.</b> Toque no botão para fixar; depois, na tela que abrir, use Compartilhar → Adicionar à Tela de Início e apague o atalho antigo.</div><a class="p big" style="display:block;text-align:center;text-decoration:none;border-radius:6px;padding:14px;background:var(--acc);color:#1b1b1b;font-weight:700;margin:8px 0" target="_top" href="'+URL0+'?t='+S.tok+'">Fixar meu login</a>';
   if(S.off)h+='<div class="msg bad">Sem conexão — mostrando o último que carregou.</div>';
   if(S.aviso)h+='<div class="msg ok">'+esc(S.aviso)+'</div>';
+  if(c.veiculo&&(S.st.docs||[]).length)h+='<button class="big" data-a="docs">📄 Documento do veículo</button>';
   h+=ckPendTxt();
   if(c.indisp)h+='<div class="msg bad">'+(String(c.indisp).indexOf("BLOQ:")===0?'Veículo indisponível (gestão: '+esc(String(c.indisp).slice(5))+')':'Veículo em manutenção (OS '+esc(c.indisp)+')')+'. Sem entregas hoje.</div>';
   var orc=v&&v.hoje===hojeBR()&&perm.indexOf("MANUTENÇÃO")>=0&&S.tab!=="man"?(v.os||[]).filter(function(o){return paraOrc(o,String(c.email||"").toLowerCase())}):[];
@@ -167,6 +183,7 @@ function manut(c,v){
   return h+l.map(function(o){
     var fez=S.env["o"+o.k]==="s:"+o.sit,bt="";
     if(fez)bt='<div class="msg">Enviado. Atualiza em instantes.</div>';
+    else if(o.est&&o.sit!=="EM ORCAMENTO")bt='<div class="msg">Material comprado: <b>'+esc(o.est.item)+'</b>. Depois de colocar no veículo, informe aqui.</div><button class="p big" data-a="osEst" data-k="'+esc(o.k)+'">Já usei: concluir a OS</button>';
     else if(o.sit==="PROGRAMADA")bt='<button class="p big" data-a="osIni" data-k="'+esc(o.k)+'">Iniciar manutenção</button>';
     else if(o.sit==="EM ANDAMENTO")bt='<button class="p big" data-a="osFim" data-k="'+esc(o.k)+'">Finalizar manutenção</button>';
     else if(o.sit==="EM ORCAMENTO")bt='<div class="msg">Vá até a oficina fazer o orçamento'+(o.ate?" até "+ateTxt(o.ate):"")+'. Não precisa fazer nada no app.</div>';
@@ -406,6 +423,13 @@ var ACOES={
    try{if(f){er("Enviando a foto…");var r=await call("enviarFoto",S.tok,await foto(f),"os");if(!r.ok)throw new Error(r.msg);url=r.url}}catch(x){er("Foto não enviou. Tente de novo ou envie sem foto.");$("ok").disabled=false;return}
    await envia({tipo:"os_nova",tipoOS:$("t").value,desc:d,foto:url},"");if($("ok"))$("ok").disabled=false}},
  osIni:function(d){envia({tipo:"os_ini",k:d.k},"o"+d.k)},
+ docs:function(){docVe()},
+ osEst:function(d){
+  var o=((S.st.vdoc||{}).os||[]).filter(function(x){return x.k===d.k})[0];if(!o||!o.est)return;
+  modal('<h3>Concluir a OS '+esc(o.os)+'</h3><div class="msg">'+esc(o.est.item)+'</div><label for="q">Quantas unidades você usou? (opcional)</label><input id="q" inputmode="decimal" autocomplete="off" placeholder="Se não souber, deixe em branco"><div id="okm"><div class="msg">Buscando o km do rastreador…</div></div><div id="mer"></div><button class="p big" id="ok">Confirmar</button><button class="big" id="cn">Cancelar</button>');
+  var kmA=0,alvo=$("okm");
+  kmRastreador(S.st.colab).then(function(k){kmA=k;alvo.innerHTML=k?'':'<label for="km">Km do veículo agora</label><input id="km" inputmode="numeric" autocomplete="off">'});
+  $("cn").onclick=fecha;$("ok").onclick=function(){if(!kmA&&!$("km"))return er("Aguarde: buscando o km do rastreador.");var q=$("q").value.trim(),km=kmA||kmv($("km").value);if(q&&!(parseFloat(q.replace(",","."))>0))return er("Confira a quantidade.");if(!km||km<=0)return er("Informe a km.");envia({tipo:"os_est",k:d.k,q:q,km:km},"o"+d.k)}},
  osFim:function(d){
   modal('<h3>Finalizar manutenção</h3><div id="okm"><div class="msg">Buscando o km do rastreador…</div></div><div id="mer"></div><button class="p big" id="ok">Confirmar</button><button class="big" id="cn">Cancelar</button>');
   var kmA=0,alvo=$("okm");
